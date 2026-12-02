@@ -131,6 +131,7 @@
         return;
       }
       var kols = await api("/api/kols");
+      var kc = document.getElementById("kol-count"); if (kc) kc.textContent = kols.length;
       side.innerHTML = '<div class="watch"><h3>Watching ' + kols.length + ' wallets</h3><p>Every round settles when one of these buys the coin.</p><div class="faces">' + kols.slice(0, 10).map(function (k) { return av(k); }).join("") + '</div></div>';
     } catch (e) { side.innerHTML = ""; }
   }

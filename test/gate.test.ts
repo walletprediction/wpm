@@ -296,10 +296,20 @@ test("a fresh database is at the latest version with the kols table seeded from 
   const db = openDb(":memory:");
   assert.equal(schemaVersion(db), LATEST);
   assert.equal(q.listKols(db).length, KOLS.length);
-  assert.equal(q.listKols(db).length, 34);
+  assert.equal(q.listKols(db).length, 35, "the 34 original wallets plus Radiance");
   assert.ok(q.listKols(db).every((k) => k.active === 1));
   const views = (db.prepare("select name from sqlite_master where type = 'view'").all() as { name: string }[]).map((v) => v.name).sort();
   assert.deepEqual(views, ["coins", "round_history"]);
+});
+
+test("Radiance is seeded last, active, and his wallet can never bet", async () => {
+  const db = openDb(":memory:");
+  const rad = q.listKols(db).find((k) => k.id === "radiancebrr")!;
+  assert.equal(rad.wallet, "FAicXNV5FVqtfbpn4Zccs71XcfGeyxBSGbqLDyDJZjke");
+  assert.equal(rad.handle, "radiancebrr"); assert.equal(rad.active, 1);
+  assert.equal(KOLS[KOLS.length - 1].id, "radiancebrr", "appended, so on chain indexes of the earlier 34 do not shift");
+  assert.equal(new Set(KOLS.map((k) => k.wallet)).size, KOLS.length, "no wallet is listed twice");
+  await assert.rejects(ensureEligible(db, new Chain(), rad.wallet), /isn't eligible/);
 });
 
 test("opening a database file twice runs nothing the second time and writes no second backup", () => {

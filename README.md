@@ -4,7 +4,7 @@
 
 [walletpredictionmarket.com](https://walletpredictionmarket.com) and [@WalletPredict](https://x.com/WalletPredict)
 
-Every time a Solana launchpad coin graduates, WPM opens a market: who buys it next? The market runs in rounds. In each round you put $WPM on one of 34 listed KOL main wallets that has not bought the coin yet. When any listed wallet buys, read straight from the chain, the round settles and the transaction is linked on Solscan as proof. If you called that buy, you get paid. A new round opens right away without the wallets that already bought, so you can bet on who buys after that.
+Every time a Solana launchpad coin graduates, WPM opens a market: who buys it next? The market runs in rounds. In each round you put $WPM on one of 35 listed KOL main wallets that has not bought the coin yet. When any listed wallet buys, read straight from the chain, the round settles and the transaction is linked on Solscan as proof. If you called that buy, you get paid. A new round opens right away without the wallets that already bought, so you can bet on who buys after that.
 
 $WPM is a meme coin and these markets are a game. Nothing here is financial advice and nothing is guaranteed.
 
@@ -22,7 +22,7 @@ $WPM is a meme coin and these markets are a game. Nothing here is financial advi
 
 ## Rules the code enforces
 
-Only graduated coins get a market. A market opens when the coin shows up in the feed and lists the active wallets of the `kols` table (34, seeded from `data/kols.json`).
+Only graduated coins get a market. A market opens when the coin shows up in the feed and lists the active wallets of the `kols` table (35, seeded from `data/kols.json`).
 
 A buy counts when the transaction succeeded, the wallet's balance of the coin went up, the wallet paid for it in SOL, WSOL, USDC or USDT, and the payment was at least 0.1 SOL (or 20 USDC/USDT). Transfers, airdrops and dust buys do not count.
 
@@ -82,7 +82,7 @@ src/
   watcher/             RPC client, buy parser, watcher (ata, wallet and hybrid modes)
   lib/                 base58, PDA and associated token account derivation
 web/                   frontend (plain HTML, CSS and JS, no build step needed)
-data/kols.json         the 34 listed wallets
+data/kols.json         the 35 listed wallets
 site.config.json       name, domain, X handle, GitHub link, tagline
 test/                  node:test suites and real mainnet transaction fixtures
 ```
@@ -91,7 +91,7 @@ test/                  node:test suites and real mainnet transaction fixtures
 
 ```
 GET  /api/markets?sort=hot|new|closing&status=open|settled|all&q=
-GET  /api/markets/:id                 detail, odds for all 34 wallets, history, activity, your bets
+GET  /api/markets/:id                 detail, odds for all 35 wallets, history, activity, your bets
 GET  /api/markets/:id/quote?kol=&amount=
 POST /api/markets/:id/bets            { kol, amount }   signed in
 GET  /api/markets/:id/result          winner, proof signature, Solscan link
@@ -102,7 +102,7 @@ GET  /api/kols, /api/paid, /api/config, /api/status
 
 ## How the watcher stays cheap
 
-Listed wallets receive thousands of spam transactions an hour. Measured on mainnet, the 34 wallets produce about 3,400 successful transactions an hour, so reading every transaction (`WATCH_MODE=wallet`) costs 2.4 million Helius credits a month or more and does not fit the free plan (1 million credits a month, 10 requests a second, 1 credit per call of every method used here).
+Listed wallets receive thousands of spam transactions an hour. Measured on mainnet, the first 34 wallets produce about 3,400 successful transactions an hour, so reading every transaction (`WATCH_MODE=wallet`) costs 2.4 million Helius credits a month or more and does not fit the free plan (1 million credits a month, 10 requests a second, 1 credit per call of every method used here).
 
 The default is `WATCH_MODE=hybrid`:
 

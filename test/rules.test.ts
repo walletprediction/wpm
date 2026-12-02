@@ -480,8 +480,8 @@ test("idle credit use: one pass over 12 open markets is 5 credits, which is abou
     await w.cycle(); /* the first pass also looks up each coin's token program once */
     const first = rpc.credits;
     const s = await w.cycle();
-    assert.equal(s.credits, 5, "ceil(34 wallets x 12 coins / 100 per call)");
-    assert.equal(s.accountsChecked, 34 * 12);
+    assert.equal(s.credits, 5, "ceil(35 wallets x 12 coins / 100 per call)");
+    assert.equal(s.accountsChecked, KOLS.length * 12);
     assert.ok(first <= 6 + 1);
     const perMonth = s.credits * (30 * 86400 * 1000 / 30_000); /* the default interval */
     assert.ok(perMonth <= 450_000, `monthly ${perMonth}`);
