@@ -87,7 +87,7 @@ async function coinImage(res: ServerResponse, mint: string) {
   }
   /* last resort: the coin's first letter on a flat disc */
   const ch = (m?.symbol ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "?";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#18264F"/><text x="32" y="42" font-family="sans-serif" font-weight="700" font-size="28" fill="#A7B9FF" text-anchor="middle">${ch}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#263056"/><text x="32" y="42" font-family="sans-serif" font-weight="700" font-size="28" fill="#B4C2FF" text-anchor="middle">${ch}</text></svg>`;
   res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=600" });
   res.end(svg);
 }

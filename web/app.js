@@ -151,7 +151,7 @@
   });
 
   /* ---------- chart ---------- */
-  var COL = ["#4C6FFF", "#F4F6FC", "#7C8DB8"];
+  var COL = ["#4C6FFF", "#FFFFFF", "#8A98B8"];
   var RANGE = { "1H": 3600e3, "6H": 6 * 3600e3, "1D": 24 * 3600e3, "All": Infinity };
   function drawChart() {
     var d = st.detail; if (!d) return;
@@ -171,7 +171,7 @@
     var padR = 32, padT = 8, padB = 4, w = W - padR, h = H - padT - padB, out = "";
     for (var g = 0; g <= 4; g++) {
       var y = Math.round(padT + h - (h * g / 4)) + 0.5;
-      out += '<line x1="0" x2="' + w + '" y1="' + y + '" y2="' + y + '" stroke="rgba(255,255,255,0.06)" stroke-width="1" shape-rendering="crispEdges"/>';
+      out += '<line x1="0" x2="' + w + '" y1="' + y + '" y2="' + y + '" stroke="rgba(255,255,255,0.12)" stroke-width="1" shape-rendering="crispEdges"/>';
       out += '<text x="' + (W - 2) + '" y="' + (y + 3) + '" text-anchor="end">' + Math.round(ymax * g / 4) + '%</text>';
     }
     var span = Math.max(1, now - from);
