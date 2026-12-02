@@ -67,10 +67,10 @@ body[data-view="market"] .app { padding-bottom: 216px; }
 .bal-fig { display: flex; align-items: baseline; gap: 4px; }
 .bal-amt { font-weight: 600; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .bal-unit { font-weight: 500; font-size: 12px; line-height: 1; color: var(--mute); }
-.cn { height: 40px; padding: 0 16px; border-radius: var(--r-md); background: #FFFFFF; color: #0A1020; font-weight: 600; font-size: 14px; line-height: 40px; white-space: nowrap; transition: background .15s ease, color .15s ease; }
-.cn:hover { background: #E8EDF8; }
-.cn:active { background: #D8DEEC; }
-.cn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cn { height: 40px; padding: 0 16px; border-radius: var(--r-md); background: var(--accent); color: #fff; font-weight: 600; font-size: 14px; line-height: 40px; white-space: nowrap; transition: background .15s ease; }
+.cn:hover { background: #5D7DFF; }
+.cn:active { background: var(--accent-hover); }
+.cn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .back { display: flex; align-items: center; gap: 4px; height: 40px; padding-right: 8px; margin-left: -8px; font-weight: 600; font-size: 16px; }
 .back svg { width: 24px; height: 24px; }
 .back:hover { color: var(--accent-text); }
