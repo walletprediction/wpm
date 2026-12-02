@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>%NAME% | bet on which wallet buys first</title>
-<meta name="description" content="%TAGLINE% Pick the KOL wallet that makes the first buy of a freshly graduated Solana coin. %PAYLINE%">
+<title>%NAME% | bet on which wallet buys next</title>
+<meta name="description" content="%TAGLINE% Pick which KOL wallet buys a freshly graduated Solana coin next. Every round settles on a real buy. %PAYLINE%">
 <meta name="theme-color" content="#050B1F">
 <link rel="canonical" href="https://%DOMAIN%/">
 <meta property="og:type" content="website">
@@ -57,7 +57,7 @@
 
     <div class="list-head">
       <h1 class="display">Graduated coins</h1>
-      <p class="explainer">Only graduated coins. First buy wins.</p>
+      <p class="explainer">Only graduated coins. Bet on who buys next.</p>
     </div>
     <div class="sorts" id="sorts"><button class="on" data-sort="hot">Hot</button><button data-sort="new">New</button><button data-sort="closing">Closing soon</button></div>
     <div class="sorts-line"></div>
@@ -67,17 +67,18 @@
       <div class="col">
         <h2 class="display">How it works</h2>
         <p><b>A coin graduates.</b> When a launchpad coin fills its bonding curve and moves to a real pool, it gets a market here a minute or two later.</p>
-        <p><b>You pick a wallet.</b> Each market lists the main wallets of <span id="kol-count">34</span> KOLs. Put $WPM on the one you think buys that coin first.</p>
-        <p><b>The chain decides.</b> We watch every listed wallet. The first one to buy the coin after the market opens settles it, and the buy is linked on Solscan.</p>
+        <p><b>You pick a wallet.</b> Each market lists the main wallets of <span id="kol-count">34</span> KOLs. Put $WPM on the one you think buys that coin next.</p>
+        <p><b>A buy settles the round.</b> We watch every listed wallet. When any of them buys the coin, the round settles and the buy is linked on Solscan.</p>
+        <p><b>Then it goes again.</b> A new round opens on the same coin without the wallets that already bought, so you can bet on who buys after that.</p>
         <p><b>Winners split the pot.</b> %PAYLINE% Your share of the losing side follows your share of the winning side.</p>
       </div>
       <div class="col">
         <h2 class="display">Rules</h2>
         <p><b>Only graduated coins.</b> No bonding curve coins, no presales.</p>
         <p><b>Only the listed wallets count.</b> A buy means the wallet paid SOL, USDC or USDT and its balance of the coin went up. Transfers and airdrops in do not count.</p>
-        <p><b>First buy is by block.</b> The earlier slot wins. In the same slot, the earlier transaction in the block wins.</p>
-        <p><b>Late bets are refunded.</b> A bet placed after the winning buy landed on chain gets its stake back.</p>
-        <p><b>No buy, no loss.</b> If no listed wallet buys within <span data-window>24</span> hours, or nobody picked the winner, every stake is refunded.</p>
+        <p><b>Rounds.</b> The earliest buy by a listed wallet settles the round: earlier slot wins, then the earlier transaction in the block. Wallets that already bought are marked Already in and are left out of later rounds.</p>
+        <p><b>Late bets are refunded.</b> A bet placed after the settling buy landed on chain gets its stake back.</p>
+        <p><b>No buy, no loss.</b> If nobody picked the winner, every stake in that round is refunded. If no listed wallet buys within <span data-window>24</span> hours of a round opening, the round is refunded and the market closes. It also closes when every listed wallet has bought or the coin stops passing our market filters.</p>
         <p><b><span data-fee>2</span>% fee on winnings.</b> Only on the part you win, never on your stake. Most of it funds the team, and part goes to $WPM buybacks, a winners pot and marketing.</p>
       </div>
     </section>
@@ -110,8 +111,13 @@
         </section>
 
         <section class="block mouts">
-          <h2 class="display">Which wallet buys first</h2>
+          <h2 class="display">Pick who buys next</h2>
           <div class="outs hl" id="outs"></div>
+        </section>
+
+        <section class="block mhist" id="hist-block" hidden>
+          <h2 class="display">Already bought</h2>
+          <div class="rules hl acts-list" id="hist"></div>
         </section>
 
         <section class="block mrules">

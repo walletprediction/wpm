@@ -4,7 +4,7 @@
 
 [walletpredictionmarket.com](https://walletpredictionmarket.com) and [@WalletPredict](https://x.com/WalletPredict)
 
-Every time a Solana launchpad coin graduates, WPM opens a market: which of 34 listed KOL main wallets buys it first? You put $WPM on a wallet. The first buy by a listed wallet, read straight from the chain, settles the market, and the transaction is linked on Solscan as proof. If you call the first buy right, you get paid.
+Every time a Solana launchpad coin graduates, WPM opens a market: who buys it next? The market runs in rounds. In each round you put $WPM on one of 34 listed KOL main wallets that has not bought the coin yet. When any listed wallet buys, read straight from the chain, the round settles and the transaction is linked on Solscan as proof. If you called that buy, you get paid. A new round opens right away without the wallets that already bought, so you can bet on who buys after that.
 
 $WPM is a meme coin and these markets are a game. Nothing here is financial advice and nothing is guaranteed.
 
@@ -13,7 +13,7 @@ $WPM is a meme coin and these markets are a game. Nothing here is financial advi
 | Part | State |
 | --- | --- |
 | Graduated coin feed | Live. Jupiter `pools/gems` graduated list, pump.fun as fallback, DexScreener for market cap and liquidity. |
-| First buy watcher | Live on mainnet. Finalized data only. Works on the public RPC in ATA mode. |
+| Buy watcher | Live on mainnet. Finalized data only. Works on the public RPC in ATA mode. |
 | Settlement with on-chain proof | Live. Stores the winning transaction signature, slot and block time. |
 | Markets API, odds, pari-mutuel ledger, fees | Live, SQLite. |
 | Wallet sign-in (Phantom, Solflare) | Live. Signed message, no transaction, httpOnly session cookie. |
@@ -26,7 +26,15 @@ Only graduated coins get a market. A market opens when the coin shows up in the 
 
 A buy counts when the transaction succeeded, the wallet's balance of the coin went up, and the wallet paid for it in SOL, WSOL, USDC or USDT. Transfers and airdrops do not count.
 
-The earliest buy wins, ordered by slot and then by position in the block. The watcher only settles from finalized slots.
+Each coin runs in rounds. The earliest buy by a listed wallet that had not bought yet settles the round, ordered by slot and then by position in the block. The watcher only settles from finalized slots. Bettors on that wallet split the pool, the 2% fee comes off winnings only. Bets on other wallets lose. If nobody picked the winner, every stake in the round is refunded. A bet placed at or after the settling buy's block time is refunded.
+
+The next round opens immediately on the same coin, and wallets that already bought are greyed out as Already in. A buy that landed between rounds (before anyone could have bet) only marks that wallet as in.
+
+If no listed wallet buys within 24 hours of a round opening, that round is refunded and the market closes. A market also closes when all 34 wallets have bought, or when the coin falls out of the feed filters (market cap, liquidity) so the live round is refunded.
+
+## Security model
+
+No AI, chat or free text input exists anywhere in the money path. Settlement, payouts, refunds and fees are plain code driven by finalized on-chain data. User and feed text (coin names and tickers, image URLs, sign-in messages) is treated as untrusted: sanitised on the way in (`src/lib/text.ts`), escaped in the UI, never put into SQL (every query is parameterised, a test audits that), and never able to change config. The only write routes are `POST /api/bets` and the sign-in routes. There is no admin or treasury endpoint, so no request can move funds. A payout can only be credited to the wallet that placed the bet. Pages ship with a strict CSP, and `X-Forwarded-For` is only trusted when `TRUST_PROXY=1`.
 
 Bets placed at or after the winning buy's block time are refunded. If nobody picked the winner, or no listed wallet buys within 24 hours, every stake is refunded.
 

@@ -1,10 +1,11 @@
 import type { DB } from "../db.ts";
 import { setMeta } from "../db.ts";
 import { config } from "../config.ts";
-import { createMarket, openMarkets, updateMarketStats } from "../markets/service.ts";
+import { closeIfOffFilters, createMarket, openMarkets, updateMarketStats } from "../markets/service.ts";
+import type { Escrow } from "../escrow/index.ts";
 import { dexStats, fetchGraduated, pickNew } from "./graduated.ts";
 
-export async function ingestOnce(db: DB) {
+export async function ingestOnce(db: DB, escrow: Escrow) {
   const { coins, source, error } = await fetchGraduated();
   const fresh = pickNew(coins);
   const open = openMarkets(db);
@@ -20,7 +21,10 @@ export async function ingestOnce(db: DB) {
   }
   const stats = await dexStats(openMarkets(db).map((m) => m.id));
   for (const [mint, s] of stats) updateMarketStats(db, mint, s.mcap, s.liq);
-  const res = { at: Date.now(), source, error, seen: coins.length, eligible: fresh.length, added };
+  /* a coin that fell out of the filters (checked on fresh stats only) closes its market and refunds the open round */
+  const closed: string[] = [];
+  for (const m of openMarkets(db)) if (stats.has(m.id) && closeIfOffFilters(db, escrow, m)) closed.push(`${m.symbol} ${m.id}`);
+  const res = { at: Date.now(), source, error, seen: coins.length, eligible: fresh.length, added, closed };
   setMeta(db, "feed_last", res);
   return res;
 }

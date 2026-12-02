@@ -2,7 +2,7 @@
   var CFG = window.WPM_CONFIG || { feePct: 2, feeBps: 200, escrowMode: "demo", marketWindowHours: 24, demoStartBalance: 1000 };
   var $ = function (id) { return document.getElementById(id); };
   var all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
-  var st = { view: "list", sort: "hot", q: "", m: null, detail: null, pick: null, amount: 250, range: "6H", me: null, markets: [], showAll: false, busy: false };
+  var st = { result: null, round: null, view: "list", sort: "hot", q: "", m: null, detail: null, pick: null, amount: 250, range: "6H", me: null, markets: [], showAll: false, busy: false };
 
   /* ---------- helpers ---------- */
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -105,10 +105,8 @@
     var rows = m.top.map(function (o) {
       return '<div class="orow" data-pick="' + o.kol.id + '">' + av(o.kol) + '<div class="mid"><span class="nm">' + esc(o.kol.name) + '</span><span class="bar" aria-hidden="true"><i data-w="' + pct(o.pct) + '"></i></span></div><span class="pc">' + pct(o.pct) + '%</span></div>';
     }).join("");
-    var foot = m.status === "settled" && m.winner
-      ? '<span>' + esc(m.winner.name) + ' bought first</span><span>Settled</span>'
-      : '<span>' + (m.volume > 0 ? short(m.volume) + " $WPM volume" : "No bets yet") + '</span><span>Graduated ' + ago(m.graduatedAt) + '</span>';
-    return '<button class="card hl" data-m="' + m.id + '"><div class="card-head"><img class="ck" src="' + m.image + '" alt="' + sym(m.symbol) + '" loading="lazy"><div class="card-q">Which wallet buys ' + sym(m.symbol) + ' first?</div></div><div class="rows">' + rows + '</div><div class="card-foot">' + foot + '</div></button>';
+    var foot = '<span>' + (m.volume > 0 ? short(m.volume) + " $WPM volume" : "No bets yet") + '</span><span>' + (m.lastBuy ? esc(m.lastBuy.kol.name) + " bought " + agoShort(m.lastBuy.at) : "Graduated " + ago(m.graduatedAt)) + '</span>';
+    return '<button class="card hl" data-m="' + esc(m.id) + '"><div class="card-head"><img class="ck" src="' + esc(m.image) + '" alt="' + sym(m.symbol) + '" loading="lazy"><div class="card-t"><div class="card-q">Who buys ' + sym(m.symbol) + ' next?</div><div class="card-round">Round ' + m.round.number + '</div></div></div><div class="rows">' + rows + '</div><div class="card-foot">' + foot + '</div></button>';
   }
   async function loadList() {
     var grid = $("grid");
@@ -127,12 +125,12 @@
       var paid = await api("/api/paid");
       if (paid.length) {
         side.innerHTML = '<div class="paid"><h3>Just paid</h3>' + paid.map(function (p) {
-          return '<a class="pr" href="#/market/' + p.marketId + '">' + av(p.kol) + '<div class="tx"><b>' + esc(p.kol.name) + '</b> bought ' + sym(p.symbol) + ' first</div><div class="got">' + (p.paid > 0 ? short(p.paid) + " paid" : "settled") + '</div></a>';
+          return '<a class="pr" href="#/market/' + esc(p.marketId) + '">' + av(p.kol) + '<div class="tx"><b>' + esc(p.kol.name) + '</b> bought ' + sym(p.symbol) + ', round ' + p.round + '</div><div class="got">' + (p.paid > 0 ? short(p.paid) + " paid" : "settled") + '</div></a>';
         }).join("") + '</div>';
         return;
       }
       var kols = await api("/api/kols");
-      side.innerHTML = '<div class="watch"><h3>Watching ' + kols.length + ' wallets</h3><p>Every market settles on the first buy from one of these.</p><div class="faces">' + kols.slice(0, 10).map(function (k) { return av(k); }).join("") + '</div></div>';
+      side.innerHTML = '<div class="watch"><h3>Watching ' + kols.length + ' wallets</h3><p>Every round settles when one of these buys the coin.</p><div class="faces">' + kols.slice(0, 10).map(function (k) { return av(k); }).join("") + '</div></div>';
     } catch (e) { side.innerHTML = ""; }
   }
   $("grid").addEventListener("click", function (e) {
@@ -157,7 +155,7 @@
     var d = st.detail; if (!d) return;
     var host = $("plot"), W = Math.round(host.clientWidth || 340), H = Math.round(W * (W > 500 ? 0.32 : 0.40));
     var now = Date.now(), from = Math.max(d.openedAt, now - RANGE[st.range]);
-    if (d.status !== "open" && d.proof && d.proof.time) now = Math.max(d.proof.time, from + 1);
+    if (d.status !== "open" && d.closedAt) now = Math.max(d.closedAt, from + 1);
     var tops = d.top.slice(0, 3);
     var series = tops.map(function (_, i) {
       var pts = [], before = 0;
@@ -200,36 +198,52 @@
     var winnings = win > 0 ? stake * losing / win : 0, fee = winnings * CFG.feeBps / 10000;
     return { share: total > 0 ? win / total : 0, net: Math.floor(winnings - fee) };
   }
+  function pickable() { return st.detail.outcomes.filter(function (o) { return !o.in; }); }
   function renderMarket() {
     var d = st.detail; if (!d) return;
-    if (!st.pick || !d.outcomes.some(function (o) { return o.kol.id === st.pick; })) st.pick = d.outcomes[0].kol.id;
+    var pk = pickable();
+    if (!st.pick || !pk.some(function (o) { return o.kol.id === st.pick; })) st.pick = (pk[0] || d.outcomes[0]).kol.id;
     document.title = "$" + d.symbol + " | Wallet Prediction Market";
     $("m-tkr").textContent = "$" + d.symbol;
     var ck = $("m-ck"); ck.src = d.image; ck.alt = "$" + d.symbol;
     $("m-gt").textContent = "Graduated " + ago(d.graduatedAt); $("m-gs").textContent = "";
-    $("m-q2").innerHTML = $("m-q").innerHTML = "Which wallet buys " + sym(d.symbol) + " first?";
-    $("m-meta").innerHTML = '<span><b>' + (d.volume > 0 ? short(d.volume) : "0") + ' $WPM</b> volume</span><span class="gr">Graduated ' + ago(d.graduatedAt) + '</span>' + (d.mcapUsd ? '<span>' + usd(d.mcapUsd) + ' mcap</span>' : "") + '<span>' + (d.status === "open" ? "Settles on the first buy" : d.status === "settled" ? "Settled" : "Refunded") + '</span>';
+    $("m-q2").innerHTML = $("m-q").innerHTML = "Who buys " + sym(d.symbol) + " next?";
+    var open = d.status === "open";
+    $("m-meta").innerHTML = '<span><b>Round ' + d.round.number + '</b></span><span><b>' + (d.volume > 0 ? short(d.volume) : "0") + ' $WPM</b> volume</span><span class="gr">Graduated ' + ago(d.graduatedAt) + '</span>' + (d.mcapUsd ? '<span>' + usd(d.mcapUsd) + ' mcap</span>' : "") + (d.alreadyIn ? '<span>' + d.alreadyIn + ' of ' + d.listed + ' already in</span>' : "");
     var s = "";
-    if (d.status === "settled" && d.winner) s = '<div class="status-line">' + av(d.winner) + '<span><b>' + esc(d.winner.name) + '</b> bought first, ' + d.proof.secondsAfterOpen + 's after open</span><a href="' + d.proof.solscan + '" target="_blank" rel="noopener">Proof</a></div>';
-    else if (d.status === "void") s = '<div class="status-line"><span>' + esc(d.voidReason || "This market was refunded.") + '</span></div>';
-    else s = '<div class="status-line"><span>Open, <b>' + left(d.closesAt) + '</b>. ' + d.bettors + (d.bettors === 1 ? " bettor" : " bettors") + ' so far.</span></div>';
+    if (!open) s = '<div class="status-line"><span>' + esc(d.closeReason || "This market is closed.") + '</span></div>';
+    else s = '<div class="status-line"><span>Round ' + d.round.number + ' is open, <b>' + left(d.closesAt) + '</b>. ' + d.bettors + (d.bettors === 1 ? " bettor" : " bettors") + ' so far.</span></div>';
     $("m-status").innerHTML = s;
     $("legend").innerHTML = d.top.slice(0, 3).map(function (o, i) { return '<span class="lg"><i style="background:' + COL[i] + '"></i>' + esc(o.kol.name) + ' <b>' + pct(o.pct) + '%</b></span>'; }).join("");
-    var list = st.showAll ? d.outcomes : d.outcomes.slice(0, 8);
+    var live = pk, already = d.outcomes.filter(function (o) { return o.in; });
+    var list = st.showAll ? live : live.slice(0, 8);
     if (!st.showAll && list.every(function (o) { return o.kol.id !== st.pick; })) list = list.concat([outcome(st.pick)]);
     $("outs").innerHTML = list.map(function (o) {
-      var k = o.kol, cls = (k.id === st.pick ? " on" : "") + (d.winner && d.winner.id === k.id ? " won" : "");
-      return '<div class="out' + cls + '" data-pick="' + k.id + '" role="button" tabindex="0" aria-pressed="' + (k.id === st.pick) + '">' + av(k) + '<div class="who"><div class="n">' + esc(k.name) + '</div><div class="l">' + esc(k.lane) + '<span class="wm">' + trunc(k.wallet) + '</span></div><span class="bar" aria-hidden="true"><i data-w="' + pct(o.pct) + '"></i></span></div><div class="w">' + trunc(k.wallet) + '</div><div class="pc">' + pct(o.pct) + '<i>%</i></div>' + (d.status === "open" ? '<span class="buy' + (k.id === st.pick ? " on" : "") + '">Buy</span>' : '') + '</div>';
-    }).join("") + (d.outcomes.length > 8 ? '<button class="more" type="button" id="more">' + (st.showAll ? "Show top 8" : "Show all " + d.outcomes.length + " wallets") + '</button>' : "");
+      var k = o.kol, cls = (k.id === st.pick ? " on" : "");
+      return '<div class="out' + cls + '" data-pick="' + esc(k.id) + '" role="button" tabindex="0" aria-pressed="' + (k.id === st.pick) + '">' + av(k) + '<div class="who"><div class="n">' + esc(k.name) + '</div><div class="l">' + esc(k.lane) + '<span class="wm">' + trunc(k.wallet) + '</span></div><span class="bar" aria-hidden="true"><i data-w="' + pct(o.pct) + '"></i></span></div><div class="w">' + trunc(k.wallet) + '</div><div class="pc">' + pct(o.pct) + '<i>%</i></div>' + (open ? '<span class="buy' + (k.id === st.pick ? " on" : "") + '">Buy</span>' : '') + '</div>';
+    }).join("") + (live.length > 8 ? '<button class="more" type="button" id="more">' + (st.showAll ? "Show top 8" : "Show all " + live.length + " wallets") + '</button>' : "") +
+    already.map(function (o) {
+      var k = o.kol;
+      return '<div class="out in" aria-disabled="true">' + av(k) + '<div class="who"><div class="n">' + esc(k.name) + '</div><div class="l">Bought ' + agoShort(o.boughtAt) + '</div></div><div class="inl">Already in</div></div>';
+    }).join("");
+    var rows = [];
+    d.rounds.forEach(function (r) {
+      if (r.status === "settled" && r.winner) rows.push({ t: r.settledAt || 0, html: '<div class="act">' + av(r.winner) + '<div class="tx"><b>' + esc(r.winner.name) + '</b> bought, round ' + r.number + '<br>' + (r.proof.secondsAfterOpen != null ? r.proof.secondsAfterOpen + 's after the round opened, ' : "") + (r.paid > 0 ? short(r.paid) + " $WPM paid" : r.pool > 0 ? "stakes returned" : "no bets") + '</div><div class="ago"><a href="' + esc(r.proof.solscan) + '" target="_blank" rel="noopener">Proof</a></div></div>' });
+      else rows.push({ t: r.settledAt || 0, html: '<div class="act"><div class="tx"><b>Round ' + r.number + '</b> was refunded<br>' + esc(r.voidReason || "") + '</div></div>' });
+    });
+    d.alsoIn.forEach(function (a) { rows.push({ t: a.at, html: '<div class="act">' + av(a.kol) + '<div class="tx"><b>' + esc(a.kol.name) + '</b> also bought<br>between rounds, no payout</div><div class="ago"><a href="' + esc(a.solscan) + '" target="_blank" rel="noopener">Proof</a></div></div>' }); });
+    rows.sort(function (a, b) { return b.t - a.t; });
+    $("hist-block").hidden = !rows.length;
+    $("hist").innerHTML = rows.map(function (r) { return r.html; }).join("");
     $("rules").innerHTML =
-      '<p><b>Only graduated coins.</b> ' + sym(d.symbol) + ' graduated ' + ago(d.graduatedAt) + (d.launchpad ? ' on ' + esc(d.launchpad) : "") + '. Mint <a href="https://solscan.io/token/' + d.mint + '" target="_blank" rel="noopener">' + trunc(d.mint) + '</a>.</p>' +
-      '<p><b>First buy from these wallets settles the market.</b> The first listed wallet to buy ' + sym(d.symbol) + ' after the market opened wins. Earlier slot first, then earlier in the block.</p>' +
+      '<p><b>Only graduated coins.</b> ' + sym(d.symbol) + ' graduated ' + ago(d.graduatedAt) + (d.launchpad ? ' on ' + esc(d.launchpad) : "") + '. Mint <a href="https://solscan.io/token/' + esc(d.mint) + '" target="_blank" rel="noopener">' + trunc(d.mint) + '</a>.</p>' +
+      '<p><b>Any buy from these wallets settles the round.</b> The earliest buy of ' + sym(d.symbol) + ' by a listed wallet after the round opened wins. Earlier slot first, then earlier in the block. A new round opens right away without the wallets that already bought.</p>' +
       '<p>Each wallet is that KOL\u2019s main wallet for their lane, shown next to their name. Buys from any other wallet do not count.</p>' +
-      '<p>If you call the first buy right, you get paid. Bets on the other wallets lose their stake. WPM keeps a ' + CFG.feePct + '% fee on winnings. If no listed wallet buys within ' + CFG.marketWindowHours + ' hours, every stake is refunded.</p>';
+      '<p>If you call the next buy right, you get paid. Bets on the other wallets lose their stake. WPM keeps a ' + CFG.feePct + '% fee on winnings. If no listed wallet buys within ' + CFG.marketWindowHours + ' hours of a round opening, that round is refunded and the market closes.</p>';
     $("acts").innerHTML = d.activity.length ? d.activity.map(function (a) {
       var hue = ["#2B4BD8", "#1F8F78", "#B8572B", "#7A4FD1", "#B08A1F"][a.wallet.charCodeAt(0) % 5];
       return '<div class="act"><div class="ck" style="background:' + hue + '">' + esc(a.wallet.charAt(0)) + '</div><div class="tx"><b>' + trunc(a.wallet) + '</b> bet ' + fmt(a.amount) + ' $WPM on ' + esc(a.kol.name) + '</div><div class="ago">' + agoShort(a.at) + '</div></div>';
-    }).join("") : '<div class="act"><div class="tx">No bets yet. Be the first.</div></div>';
+    }).join("") : '<div class="act"><div class="tx">No bets in round ' + d.round.number + ' yet. Be the first.</div></div>';
     renderBet(); drawChart(); fillBars();
     var more = $("more"); if (more) more.addEventListener("click", function () { st.showAll = !st.showAll; renderMarket(); });
   }
@@ -241,19 +255,20 @@
     $("i-win").textContent = fmt(q.net) + " $WPM";
     var cta = $("cta");
     if (!open) {
-      cta.disabled = d.myBets.length === 0;
-      $("c1").textContent = d.myBets.length ? "See your result" : (d.status === "settled" ? "This market is settled" : "This market was refunded");
-      $("c2").textContent = d.status === "settled" ? d.winner.name + " bought first" : "Every stake went back";
+      var anyBets = d.myBets.length > 0;
+      cta.disabled = !anyBets;
+      $("c1").textContent = anyBets ? "See your result" : "This market is closed";
+      $("c2").textContent = d.roundsSettled + (d.roundsSettled === 1 ? " round settled" : " rounds settled");
     } else {
       cta.disabled = st.busy;
       $("c1").textContent = st.busy ? "Placing bet" : (st.me && st.me.wallet ? "Bet " + fmt(st.amount) + " $WPM on " + k.name : "Connect wallet to bet");
-      $("c2").textContent = "To win " + fmt(q.net) + " $WPM";
+      $("c2").textContent = "Round " + d.round.number + ", to win " + fmt(q.net) + " $WPM";
     }
     if (document.activeElement !== $("amt")) $("amt").value = st.amount;
     all("#quick button").forEach(function (b) { b.classList.toggle("on", +b.getAttribute("data-a") === st.amount); });
   }
   $("outs").addEventListener("click", function (e) {
-    var o = e.target.closest(".out"); if (!o) return; st.pick = o.getAttribute("data-pick"); renderMarket();
+    var o = e.target.closest(".out"); if (!o || o.classList.contains("in")) return; st.pick = o.getAttribute("data-pick"); renderMarket();
   });
   $("outs").addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("out")) { e.preventDefault(); e.target.click(); } });
   $("quick").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; st.amount = +b.getAttribute("data-a"); renderBet(); });
@@ -278,6 +293,7 @@
   async function loadMarket(id, keep) {
     try {
       st.detail = await api("/api/markets/" + id);
+      if (st.view === "won") st.result = await api("/api/markets/" + id + "/result" + (st.round ? "?round=" + st.round : ""));
       if (!keep) st.showAll = false;
       renderMarket();
       if (st.view === "won") renderWon();
@@ -286,29 +302,29 @@
     }
   }
 
-  /* ---------- result ---------- */
+  /* ---------- result of one round ---------- */
   function renderWon() {
-    var d = st.detail; if (!d) return;
-    var mine = d.myBets, staked = 0, paid = 0;
-    mine.forEach(function (b) { staked += b.amount; paid += b.payout; });
+    var d = st.detail, r = st.result; if (!d || !r) return;
+    var mine = r.mine, staked = r.staked, paid = r.paid;
     var won = mine.some(function (b) { return b.status === "won"; });
     var html = "";
-    if (d.status === "settled") {
-      var k = d.winner, net = paid - staked;
+    if (r.status === "settled" && r.winner) {
+      var k = r.winner, net = paid - staked;
       html += '<div class="won-check' + (won ? "" : " lost") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + (won ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6 6l12 12M18 6L6 18"/>') + '</svg></div>';
-      html += '<h1 class="display">' + esc(k.name) + ' bought first.' + (won ? ' You won ' + fmt(Math.max(0, net)) + ' $WPM' : "") + '</h1>';
-      html += '<p class="sub">' + esc(k.name) + ' bought ' + sym(d.symbol) + ' ' + d.proof.secondsAfterOpen + ' seconds after the market opened. ' + (won ? "You called it, so you got paid." : mine.length ? "Your pick did not buy first." : "You had no bet on this one.") + '</p>';
-      html += '<div class="won-amt"><div class="k">' + (won ? "Paid to your wallet" : mine.length ? "Stake lost" : "Total pool") + '</div><div class="v' + (won ? "" : " lost") + '">' + fmt(won ? paid : mine.length ? staked : d.volume) + '<small>$WPM</small></div></div>';
+      html += '<h1 class="display">' + esc(k.name) + ' bought.' + (won ? ' You won ' + fmt(Math.max(0, net)) + ' $WPM' : "") + '</h1>';
+      html += '<p class="sub">' + esc(k.name) + ' bought ' + sym(d.symbol) + ' ' + r.proof.secondsAfterOpen + ' seconds after round ' + r.round + ' opened. ' + (won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
+      html += '<div class="won-amt"><div class="k">' + (won ? "Paid to your wallet" : mine.length ? "Stake lost" : "Pool in round " + r.round) + '</div><div class="v' + (won ? "" : " lost") + '">' + fmt(won ? paid : mine.length ? staked : r.pool) + '<small>$WPM</small></div></div>';
       var pick = mine.length ? mine[mine.length - 1].kol : null;
-      html += '<div class="won-list">' + (mine.length ? '<div><span class="k">Your bet</span><b>' + fmt(staked) + ' $WPM</b></div><div><span class="k">Your pick</span><span class="won-who">' + av(pick) + '<b>' + esc(pick.name) + '</b></span></div>' : "") +
-        '<div><span class="k">First buy</span><span class="won-who">' + av(k) + '<b>' + esc(k.name) + '</b></span></div>' +
-        '<div><span class="k">Proof</span><a href="' + d.proof.solscan + '" target="_blank" rel="noopener"><b>' + trunc(d.proof.signature) + ' on Solscan</b></a></div></div>';
-    } else if (d.status === "void") {
-      html += '<div class="won-check lost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></div><h1 class="display">Refunded.</h1><p class="sub">' + esc(d.voidReason || "") + '</p><div class="won-amt"><div class="k">Back in your wallet</div><div class="v lost">' + fmt(paid) + '<small>$WPM</small></div></div>';
+      html += '<div class="won-list"><div><span class="k">Round</span><b>Round ' + r.round + '</b></div>' + (mine.length ? '<div><span class="k">Your bet</span><b>' + fmt(staked) + ' $WPM</b></div><div><span class="k">Your pick</span><span class="won-who">' + av(pick) + '<b>' + esc(pick.name) + '</b></span></div>' : "") +
+        '<div><span class="k">Bought</span><span class="won-who">' + av(k) + '<b>' + esc(k.name) + '</b></span></div>' +
+        '<div><span class="k">Proof</span><a href="' + esc(r.proof.solscan) + '" target="_blank" rel="noopener"><b>' + trunc(r.proof.signature) + ' on Solscan</b></a></div></div>';
+    } else if (r.status === "void") {
+      html += '<div class="won-check lost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></div><h1 class="display">Refunded.</h1><p class="sub">' + esc(r.voidReason || "") + '</p><div class="won-amt"><div class="k">Back in your wallet</div><div class="v lost">' + fmt(paid) + '<small>$WPM</small></div></div>';
     } else {
-      html += '<h1 class="display">Not settled yet.</h1><p class="sub">This market settles the moment a listed wallet buys ' + sym(d.symbol) + '.</p>';
+      html += '<h1 class="display">No round has settled yet.</h1><p class="sub">Round ' + d.round.number + ' settles the moment a listed wallet buys ' + sym(d.symbol) + '.</p>';
     }
-    html += '<div class="won-back"><a class="btn" href="#/">Back to graduated coins</a></div>';
+    var open = d.status === "open";
+    html += '<div class="won-back">' + (open ? '<a class="btn" href="#/market/' + esc(d.id) + '">Bet on round ' + d.round.number + '</a><a class="alt" href="#/">Back to graduated coins</a>' : '<a class="btn" href="#/">Back to graduated coins</a>') + '</div>';
     $("won").innerHTML = html;
   }
 
@@ -322,9 +338,9 @@
       box.hidden = !rows.length;
       box.innerHTML = rows.map(function (b) {
         var label = b.status === "won" ? "+" + fmt(b.payout - b.amount) : b.status === "lost" ? "Lost" : b.status === "refunded" ? "Refunded" : "Open";
-        var small = b.status === "open" ? "waiting on the first buy" : b.status === "won" ? "$WPM won" : b.status === "lost" && b.winner ? esc(b.winner.name) + " bought" : "";
-        var href = "#/market/" + b.marketId + (b.status === "open" ? "" : "/result");
-        return '<a class="bl" href="' + href + '"><img class="ck" src="' + b.image + '" alt="" loading="lazy"><div class="tx"><b>' + fmt(b.amount) + ' $WPM</b> on <b>' + esc(b.kol.name) + '</b> to buy ' + sym(b.symbol) + ' first<br>' + agoShort(b.placedAt) + '</div><div class="st ' + b.status + '">' + label + '<small>' + small + '</small></div></a>';
+        var small = b.status === "open" ? "waiting on a buy" : b.status === "won" ? "$WPM won" : b.status === "lost" && b.winner ? esc(b.winner.name) + " bought" : "";
+        var href = "#/market/" + esc(b.marketId) + (b.status === "open" ? "" : "/result/" + b.round);
+        return '<a class="bl" href="' + href + '"><img class="ck" src="' + esc(b.image) + '" alt="" loading="lazy"><div class="tx"><b>' + fmt(b.amount) + ' $WPM</b> on <b>' + esc(b.kol.name) + '</b> to buy ' + sym(b.symbol) + ' next<br>Round ' + b.round + ', ' + agoShort(b.placedAt) + '</div><div class="st ' + esc(b.status) + '">' + label + '<small>' + small + '</small></div></a>';
       }).join("");
     } catch (e) { sub.textContent = e.message; }
   }
@@ -337,9 +353,9 @@
     requestAnimationFrame(function () { requestAnimationFrame(function () { bars.forEach(function (el) { el.style.width = el.getAttribute("data-w") + "%"; }); }); });
   }
   function route() {
-    var h = location.hash || "#/", mm = h.match(/^#\/market\/([1-9A-HJ-NP-Za-km-z]{32,44})(\/result)?/);
+    var h = location.hash || "#/", mm = h.match(/^#\/market\/([1-9A-HJ-NP-Za-km-z]{32,44})(\/result(?:\/(\d+))?)?/);
     var prev = st.view;
-    if (mm) { st.view = mm[2] ? "won" : "market"; if (st.m !== mm[1]) { st.detail = null; st.m = mm[1]; } }
+    if (mm) { st.view = mm[2] ? "won" : "market"; st.round = mm[3] ? Number(mm[3]) : null; if (st.m !== mm[1]) { st.detail = null; st.m = mm[1]; } }
     else if (h === "#/bets") st.view = "bets";
     else st.view = "list";
     document.body.dataset.view = st.view;

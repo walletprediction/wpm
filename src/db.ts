@@ -14,24 +14,55 @@ create table if not exists markets (
   pool text,
   graduated_at integer not null,  -- ms
   opened_at integer not null,     -- ms, buys before this do not count
-  closes_at integer not null,     -- ms, no first buy by then = void and refund
+  closes_at integer not null,     -- ms, the open round's deadline, no buy by then = refund and close
   mcap_usd real,
   liq_usd real,
-  status text not null default 'open',  -- open | settled | void
-  winner text,                    -- kol id
-  proof_sig text,
-  proof_slot integer,
-  proof_time integer,             -- ms, block time of the winning buy
-  settled_at integer,
-  void_reason text,
+  status text not null default 'open',  -- open | closed (settled rounds live in the rounds table)
+  winner text,                    -- legacy, unused since rounds
+  proof_sig text,                 -- legacy
+  proof_slot integer,             -- legacy
+  proof_time integer,             -- legacy
+  settled_at integer,             -- legacy
+  void_reason text,               -- why the market closed
   source text,
   created_at integer not null
 );
 create index if not exists markets_status on markets(status, graduated_at);
 
+create table if not exists rounds (
+  id integer primary key autoincrement,
+  market_id text not null references markets(id),
+  number integer not null,
+  opened_at integer not null,     -- ms, buys before this do not count for this round
+  closes_at integer not null,     -- ms, no buy by then = refund this round and close the market
+  status text not null default 'open',  -- open | settled | void
+  winner text,                    -- kol id whose buy settled the round
+  proof_sig text,
+  proof_slot integer,
+  proof_time integer,             -- ms, block time of the winning buy
+  settled_at integer,
+  void_reason text,
+  pool integer not null default 0,      -- base units staked in bets that counted
+  winnings integer not null default 0,  -- base units paid to winners on top of their stakes, after the fee
+  fee integer not null default 0,
+  unique (market_id, number)
+);
+create index if not exists rounds_market on rounds(market_id, status);
+
+create table if not exists market_buyers (
+  market_id text not null references markets(id),
+  kol text not null,
+  signature text not null,
+  slot integer not null,
+  block_time integer not null,    -- ms
+  round_id integer,               -- the round this buy settled, null when it landed between rounds
+  primary key (market_id, kol)
+);
+
 create table if not exists bets (
   id integer primary key autoincrement,
   market_id text not null references markets(id),
+  round_id integer,
   wallet text not null,
   kol text not null,
   amount integer not null,        -- base units (WPM_DECIMALS)
@@ -58,8 +89,19 @@ create table if not exists ledger (
   at integer not null
 );
 
-create table if not exists fees (
+create table if not exists fees (   -- legacy, replaced by round_fees
   market_id text primary key,
+  total integer not null,
+  team integer not null,
+  buybacks integer not null,
+  winners_pot integer not null,
+  marketing integer not null,
+  at integer not null
+);
+
+create table if not exists round_fees (
+  round_id integer primary key references rounds(id),
+  market_id text not null,
   total integer not null,
   team integer not null,
   buybacks integer not null,
@@ -120,7 +162,43 @@ export function openDb(path: string): DB {
   db.exec(SCHEMA);
   const cols = (db.prepare("pragma table_info(markets)").all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes("token_program")) db.exec("alter table markets add column token_program text");
+  if (!cols.includes("closed_at")) db.exec("alter table markets add column closed_at integer");
+  migrateRounds(db);
   return db;
+}
+
+/*
+  Databases from before rounds: every market becomes round 1. A market that had settled keeps going
+  with a fresh round 2 that leaves out the wallet that already bought. A void market is closed.
+*/
+export function migrateRounds(db: DB) {
+  const betCols = (db.prepare("pragma table_info(bets)").all() as { name: string }[]).map((c) => c.name);
+  if (!betCols.includes("round_id")) {
+    db.exec("alter table bets add column round_id integer");
+    const now = Date.now();
+    const win = Number(process.env.MARKET_WINDOW_HOURS || 24) * 3600_000;
+    db.exec("begin immediate");
+    try {
+      const ms = db.prepare("select * from markets").all() as Record<string, any>[];
+      for (const m of ms) {
+        const settled = m.status === "settled", void_ = m.status === "void";
+        const r1 = db.prepare(`insert into rounds(market_id, number, opened_at, closes_at, status, winner, proof_sig, proof_slot, proof_time, settled_at, void_reason)
+          values (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(m.id, m.opened_at, m.closes_at, settled ? "settled" : void_ ? "void" : "open", m.winner, m.proof_sig, m.proof_slot, m.proof_time, m.settled_at, m.void_reason);
+        const rid = Number(r1.lastInsertRowid);
+        db.prepare("update bets set round_id = ? where market_id = ?").run(rid, m.id);
+        db.prepare("insert or ignore into round_fees(round_id, market_id, total, team, buybacks, winners_pot, marketing, at) select ?, market_id, total, team, buybacks, winners_pot, marketing, at from fees where market_id = ?").run(rid, m.id);
+        if (settled) {
+          db.prepare("insert or ignore into market_buyers(market_id, kol, signature, slot, block_time, round_id) values (?, ?, ?, ?, ?, ?)").run(m.id, m.winner, m.proof_sig, m.proof_slot ?? 0, m.proof_time ?? 0, rid);
+          db.prepare("insert into rounds(market_id, number, opened_at, closes_at) values (?, 2, ?, ?)").run(m.id, now, now + win);
+          db.prepare("update markets set status = 'open', closes_at = ? where id = ?").run(now + win, m.id);
+        } else if (void_) {
+          db.prepare("update markets set status = 'closed', closed_at = coalesce(settled_at, ?) where id = ?").run(now, m.id);
+        }
+      }
+      db.exec("commit");
+    } catch (e) { db.exec("rollback"); throw e; }
+  }
+  db.exec("create index if not exists bets_round on bets(round_id)");
 }
 
 export function tx<T>(db: DB, fn: () => T): T {

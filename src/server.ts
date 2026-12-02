@@ -7,11 +7,12 @@ import { openDb, getMeta } from "./db.ts";
 import { makeEscrow, HttpError } from "./escrow/index.ts";
 import { issueNonce, verifySignIn, sessionWallet, endSession } from "./auth.ts";
 import { KOLS, laneLabel } from "./kols.ts";
-import { getMarket, listMarkets, marketDetail, myBets, placeBet, quoteBet, recentPaid, proofOf, fromUnits } from "./markets/service.ts";
+import { getMarket, listMarkets, marketDetail, myBets, placeBet, quoteBet, recentPaid, roundResult, fromUnits } from "./markets/service.ts";
 import { Rpc } from "./watcher/rpc.ts";
 import { Watcher } from "./watcher/watcher.ts";
 import { ingestOnce } from "./feed/ingest.ts";
 import { isSolanaAddress } from "./lib/base58.ts";
+import { safeImageUrl } from "./lib/text.ts";
 
 export const db = openDb(config.dbPath);
 export const escrow = makeEscrow(db);
@@ -33,9 +34,14 @@ export function publicConfig() {
   };
 }
 
+const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" };
+/* the page loads only its own scripts, styles, fonts and images; nothing from a feed can run */
+const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
   const data = typeof body === "string" || body instanceof Buffer ? body : JSON.stringify(body);
-  res.writeHead(status, { "content-type": typeof body === "string" ? "text/plain; charset=utf-8" : "application/json", "cache-control": "no-store", ...headers });
+  res.writeHead(status, { "content-type": typeof body === "string" ? "text/plain; charset=utf-8" : "application/json", "cache-control": "no-store", ...SECURITY, ...headers });
   res.end(data);
 }
 
@@ -56,39 +62,46 @@ function token(req: IncomingMessage): string | null {
 /* simple per-ip limiter for writes */
 const hits = new Map<string, number[]>();
 function limit(req: IncomingMessage, max = 30, windowMs = 60_000) {
-  const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0].trim() || req.socket.remoteAddress || "?";
+  /* x-forwarded-for is only believed behind a proxy you control (TRUST_PROXY=1); otherwise anyone could spoof it */
+  const fwd = process.env.TRUST_PROXY === "1" ? (req.headers["x-forwarded-for"] as string)?.split(",")[0].trim() : "";
+  const ip = fwd || req.socket.remoteAddress || "?";
   const now = Date.now();
   const list = (hits.get(ip) ?? []).filter((t) => now - t < windowMs);
   list.push(now); hits.set(ip, list);
   if (list.length > max) throw new HttpError(429, "Slow down a little.");
 }
 
+/* coin art comes from a token feed, so it is treated as hostile: raster types only, https to a public host only,
+   no redirects, size capped, and served with a sandbox policy so it can never run as a page */
+const IMG_HEADERS = { ...SECURITY, "content-security-policy": "default-src 'none'; sandbox" };
 async function coinImage(res: ServerResponse, mint: string) {
   if (!isSolanaAddress(mint)) return send(res, 404, "not found");
   const file = resolve(IMG_CACHE, mint);
   if (existsSync(file) && statSync(file).size > 0) {
-    const meta = existsSync(file + ".type") ? readFileSync(file + ".type", "utf8") : "image/png";
-    res.writeHead(200, { "content-type": meta, "cache-control": "public, max-age=86400" });
-    return res.end(readFileSync(file));
+    const meta = existsSync(file + ".type") ? readFileSync(file + ".type", "utf8").trim() : "image/png";
+    if (IMAGE_TYPES.has(meta)) {
+      res.writeHead(200, { "content-type": meta, "cache-control": "public, max-age=86400", ...IMG_HEADERS });
+      return res.end(readFileSync(file));
+    }
   }
   const m = getMarket(db, mint);
-  const urls = [m?.image_url, `https://dd.dexscreener.com/ds-data/tokens/solana/${mint}.png`].filter(Boolean) as string[];
+  const urls = [safeImageUrl(m?.image_url), `https://dd.dexscreener.com/ds-data/tokens/solana/${mint}.png`].filter(Boolean) as string[];
   for (const u of urls) {
     try {
-      const r = await fetch(u, { signal: AbortSignal.timeout(10000), headers: { "user-agent": "wpm-img/1.0" } });
-      const type = r.headers.get("content-type") ?? "";
-      if (!r.ok || !type.startsWith("image/")) continue;
+      const r = await fetch(u, { signal: AbortSignal.timeout(10000), redirect: "manual", headers: { "user-agent": "wpm-img/1.0" } });
+      const type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      if (!r.ok || !IMAGE_TYPES.has(type)) continue;
       const buf = Buffer.from(await r.arrayBuffer());
       if (buf.length > 3_000_000) continue;
       writeFileSync(file, buf); writeFileSync(file + ".type", type);
-      res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=86400" });
+      res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=86400", ...IMG_HEADERS });
       return res.end(buf);
     } catch { /* try the next source */ }
   }
-  /* last resort: the coin's first letter on a flat disc */
-  const ch = (m?.symbol ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "?";
+  /* last resort: the coin's first letter on a flat disc (the letter is escaped) */
+  const ch = (m?.symbol ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase().replace(/[<>&"']/g, "") || "?";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#263056"/><text x="32" y="42" font-family="sans-serif" font-weight="700" font-size="28" fill="#B4C2FF" text-anchor="middle">${ch}</text></svg>`;
-  res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=600" });
+  res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=600", ...IMG_HEADERS });
   res.end(svg);
 }
 
@@ -110,14 +123,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return send(res, 200, quoteBet(db, m[1], url.searchParams.get("kol") ?? "", Number(url.searchParams.get("amount"))));
   }
   if (M === "GET" && (m = p.match(/^\/api\/markets\/([1-9A-HJ-NP-Za-km-z]{32,44})\/result$/))) {
-    const mk = getMarket(db, m[1]);
-    if (!mk) throw new HttpError(404, "No market for that coin.");
-    const d = marketDetail(db, m[1], wallet);
-    const mine = d.myBets;
-    return send(res, 200, {
-      status: mk.status, winner: d.winner, proof: mk.proof_sig ? proofOf(mk) : null, voidReason: mk.void_reason,
-      mine, staked: mine.reduce((a, b) => a + b.amount, 0), paid: mine.reduce((a, b) => a + b.payout, 0),
-    });
+    const n = Number(url.searchParams.get("round") ?? "");
+    return send(res, 200, roundResult(db, m[1], wallet, Number.isInteger(n) && n > 0 ? n : undefined));
   }
   if (M === "POST" && (m = p.match(/^\/api\/markets\/([1-9A-HJ-NP-Za-km-z]{32,44})\/bets$/))) {
     limit(req);
@@ -171,7 +178,7 @@ function staticFile(res: ServerResponse, path: string) {
   const ext = extname(file);
   let body: string | Buffer = readFileSync(file);
   if (ext === ".html") body = renderTemplate(body.toString("utf8"));
-  res.writeHead(200, { "content-type": TYPES[ext] ?? "application/octet-stream", "cache-control": ext === ".html" ? "no-cache" : "public, max-age=3600" });
+  res.writeHead(200, { "content-type": TYPES[ext] ?? "application/octet-stream", "cache-control": ext === ".html" ? "no-cache" : "public, max-age=3600", ...SECURITY, ...(ext === ".html" ? { "content-security-policy": PAGE_CSP } : {}) });
   res.end(body);
 }
 
@@ -190,12 +197,12 @@ export const server = createServer(async (req, res) => {
   }
 });
 
-/* background loops: graduated feed and first-buy watcher */
+/* background loops: graduated feed and buy watcher */
 export function startLoops() {
   const rpc = new Rpc(config.rpcUrl, config.rpcRps);
   const watcher = new Watcher(db, rpc, escrow, config.watchMode);
   const feed = async () => {
-    try { const r = await ingestOnce(db); if (r.added.length || r.error) console.log(`[feed] ${r.source} seen ${r.seen} eligible ${r.eligible} added ${r.added.length}${r.error ? " err " + r.error : ""}`); }
+    try { const r = await ingestOnce(db, escrow); if (r.added.length || r.closed.length || r.error) console.log(`[feed] ${r.source} seen ${r.seen} eligible ${r.eligible} added ${r.added.length} closed ${r.closed.length}${r.error ? " err " + r.error : ""}`); }
     catch (e) { console.error("[feed]", (e as Error).message); }
     setTimeout(feed, config.feedIntervalMs);
   };
@@ -203,7 +210,7 @@ export function startLoops() {
     try {
       const s = await watcher.cycle();
       console.log(`[watch] ${s.mode} ${s.markets} markets, ${s.accountsChecked} accounts, ${s.accountsChanged} changed, ${s.newSigs} sigs, ${s.txFetched} tx, ${s.buysSeen} buys, ${s.settled.length} settled, ${s.expired} expired, ${s.rpcCalls} rpc, ${s.throttled} throttled, ${s.ms} ms${s.errors.length ? ", errors: " + s.errors.slice(0, 3).join("; ") : ""}`);
-      for (const x of s.settled) console.log(`[settle] ${x.market} first buy by ${x.kol} https://solscan.io/tx/${x.signature}`);
+      for (const x of s.settled) console.log(`[settle] ${x.market} round ${x.round} bought by ${x.kol} https://solscan.io/tx/${x.signature}`);
     } catch (e) { console.error("[watch]", (e as Error).message); }
     setTimeout(watch, config.watcherIntervalMs);
   };
