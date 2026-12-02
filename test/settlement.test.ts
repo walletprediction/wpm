@@ -11,9 +11,16 @@ import {
   myBets, roundResult, buyersOf, updateMarketStats, listMarkets, recentPaid,
 } from "../src/markets/service.ts";
 import { KOLS } from "../src/kols.ts";
+import { config } from "../src/config.ts";
 import { Watcher } from "../src/watcher/watcher.ts";
 import type { Rpc } from "../src/watcher/rpc.ts";
 import { associatedTokenAddress, TOKEN_2022_PROGRAM } from "../src/lib/pda.ts";
+
+/* these tests use a real 0.04 SOL fixture swap and bets placed right before the buy, so the size floor and the bet cutoff
+   are set to what the fixtures need. rules.test.ts covers both rules with their real defaults. */
+config.minBuy.lamports = 40_000_000;
+config.betCutoffSeconds = 0;
+config.maxRoundsPerMarket = 100; /* rules.test.ts covers the round limit */
 
 const MINT = "w6FCHtofEuKEj8hebwRcb4iyrj4JHCbFpCoeSAzpump";
 const A = "3yFi7bfsDaqer5pv3Q2yxW8wgbSSpaZcApCV5FFShFMx";
@@ -48,7 +55,9 @@ test("a new market starts with round 1 and bets debit the virtual balance and mo
   assert.equal(d.outcomes[0].kol.id, k1);
   assert.equal(d.outcomes[0].pct, 0.75);
   assert.equal(d.myBets.length, 1);
-  assert.throws(() => placeBet(db, escrow, A, MINT, k1, 5000), /Not enough/);
+  escrow.ensureAccount(C);
+  db.prepare("update users set balance = ? where wallet = ?").run(100e6, C);
+  assert.throws(() => placeBet(db, escrow, C, MINT, k2, 400), /Not enough/);
   assert.throws(() => placeBet(db, escrow, A, MINT, "nobody", 50), /Unknown/);
   assert.equal(escrow.balance(A), 700 * 1e6, "failed bet must not move money");
 });
@@ -216,10 +225,10 @@ test("payouts and refunds only ever go to the wallet that placed the bet", () =>
 /* ---------- the watcher ---------- */
 
 function stubRpc() {
-  return { calls: 0, throttled: 0, async signatures() { return []; }, async transaction() { return null; }, async multipleAccounts(a: string[]) { return { context: { slot: 1_000_000 }, value: a.map(() => null) }; } } as unknown as Rpc;
+  return { calls: 0, credits: 0, throttled: 0, async finalizedSlot() { return 10_000_000; }, async signatures() { return []; }, async transaction() { return null; }, async multipleAccounts(a: string[]) { return { context: { slot: 1_000_000 }, value: a.map(() => null) }; } } as unknown as Rpc;
 }
 const seen = (db: DB, wallet: string, sig: string, slot: number, blockTime: number) =>
-  db.prepare("insert into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount) values (?, ?, ?, ?, 0, ?, '1')").run(sig, wallet, MINT, slot, blockTime);
+  db.prepare("insert into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount, paid_lamports, paid_stable) values (?, ?, ?, ?, 0, ?, '1', '1000000000', '0')").run(sig, wallet, MINT, slot, blockTime);
 
 test("watcher settles several rounds in one pass, in slot order, and a buy between rounds only marks the wallet as in", async () => {
   const { db, escrow } = setup();
@@ -277,7 +286,7 @@ test("watcher settles a round from a parsed on-chain buy (real tx, buyer swapped
   db.prepare("insert into bets(market_id, round_id, wallet, kol, amount, placed_at) values (?, ?, ?, ?, ?, ?)").run(MINT, rid(db), A, kol.id, 100e6, tx.blockTime * 1000 - 30_000);
   db.prepare("insert into users(wallet, balance, created_at) values (?, ?, ?)").run(A, 0, Date.now());
   const fake = {
-    calls: 0, throttled: 0,
+    calls: 0, credits: 0, throttled: 0, async finalizedSlot() { return tx.slot + 50; },
     async signatures(w: string) {
       return w === kol.wallet ? [{ signature: fx.signature, slot: tx.slot, err: null, blockTime: tx.blockTime, transactionIndex: 7 }] : [];
     },
@@ -304,7 +313,7 @@ test("ata mode: only a changed token account is read, its buy settles round 1, a
   const ata = associatedTokenAddress(kol.wallet, MINT, TOKEN_2022_PROGRAM);
   const asked: string[] = [];
   const fake = {
-    calls: 0, throttled: 0,
+    calls: 0, credits: 0, throttled: 0,
     async multipleAccounts(addrs: string[]) {
       return { context: { slot: tx.slot + 50 }, value: addrs.map((a) =>
         a === MINT ? { owner: TOKEN_2022_PROGRAM, data: {}, lamports: 1 }
@@ -334,7 +343,7 @@ test("ata mode: a buy newer than the safe slot waits for the next pass", async (
   db.prepare("update rounds set opened_at = ?, closes_at = ? where market_id = ?").run(tx.blockTime * 1000 - 60_000, Date.now() + 3600_000, MINT);
   const ata = associatedTokenAddress(kol.wallet, MINT, TOKEN_2022_PROGRAM);
   const fake = {
-    calls: 0, throttled: 0,
+    calls: 0, credits: 0, throttled: 0,
     async multipleAccounts(addrs: string[]) {
       return { context: { slot: tx.slot - 1 }, value: addrs.map((a) => a === MINT ? { owner: TOKEN_2022_PROGRAM, data: {}, lamports: 1 } : a === ata ? { owner: TOKEN_2022_PROGRAM, lamports: 1, data: { parsed: { info: { tokenAmount: { amount: "5" } } } } } : null) };
     },

@@ -2,9 +2,9 @@
   Markets and rounds.
 
   A market is one graduated coin. It is made of rounds. In a round people bet $WPM on any listed KOL
-  wallet that has not bought the coin yet. The first buy by any of those wallets settles the round:
-  bettors on that wallet split the pool (minus the fee on winnings), everyone else loses, and if
-  nobody picked the winner every stake is refunded. A new round opens right away on the same coin
+  wallet that has not bought the coin yet. The first buy by any of those wallets settles the round
+  (two wallets in the same slot are both winners): bettors on the winner split the pool (minus the fee
+  on winnings), everyone else loses, and if nobody picked the winner every stake is refunded. A new round opens right away on the same coin
   without the wallets that already bought.
 
   All money movement here is plain code: it reads rows this server wrote and buys the watcher read
@@ -26,7 +26,7 @@ import { quote, settlePool, shares, splitFee, totalPool, type Pools } from "./od
 export type MarketRow = {
   id: string; symbol: string; name: string; image_url: string | null; launchpad: string | null; pool: string | null;
   graduated_at: number; opened_at: number; closes_at: number; mcap_usd: number | null; liq_usd: number | null;
-  status: "open" | "closed"; void_reason: string | null; closed_at: number | null; source: string | null; created_at: number; token_program?: string | null;
+  status: "open" | "closed"; void_reason: string | null; closed_at: number | null; vol24_usd?: number | null; source: string | null; created_at: number; token_program?: string | null;
 };
 export type RoundRow = {
   id: number; market_id: string; number: number; opened_at: number; closes_at: number; status: "open" | "settled" | "void";
@@ -65,8 +65,8 @@ export function createMarket(db: DB, m: NewMarket): boolean {
   });
 }
 
-export function updateMarketStats(db: DB, mint: string, mcap: number | null, liq: number | null) {
-  db.prepare("update markets set mcap_usd = coalesce(?, mcap_usd), liq_usd = coalesce(?, liq_usd) where id = ?").run(mcap, liq, mint);
+export function updateMarketStats(db: DB, mint: string, mcap: number | null, liq: number | null, vol24: number | null = null) {
+  db.prepare("update markets set mcap_usd = coalesce(?, mcap_usd), liq_usd = coalesce(?, liq_usd), vol24_usd = coalesce(?, vol24_usd) where id = ?").run(mcap, liq, vol24, mint);
 }
 
 export function getMarket(db: DB, id: string): MarketRow | undefined {
@@ -123,6 +123,12 @@ function outcomes(p: Pools, buyers: Buyer[]) {
       boughtAt: b ? b.block_time : null, proof: b ? solscan(b.signature) : null,
     };
   }).sort((a, b) => Number(a.in) - Number(b.in) || b.pool - a.pool || a.kol.name.localeCompare(b.kol.name));
+}
+
+/* every wallet that won a round, each with its own proof. More than one only on a same slot tie. */
+function winnersOf(r: RoundRow & { winners?: string | null }, buyers: Buyer[]) {
+  const ids = (r.winners ?? r.winner ?? "").split(",").filter(Boolean);
+  return ids.map((k) => { const b = buyers.find((x) => x.kol === k); return { kol: kolView(k), solscan: b ? solscan(b.signature) : null, at: b ? b.block_time : null }; });
 }
 
 export function marketSummary(db: DB, m: MarketRow) {
@@ -192,11 +198,11 @@ export function marketDetail(db: DB, id: string, wallet?: string | null) {
   const finished = db.prepare("select * from rounds where market_id = ? and status != 'open' order by number desc").all(id) as RoundRow[];
   const rounds = finished.map((r) => ({
     number: r.number, status: r.status, openedAt: r.opened_at, settledAt: r.settled_at,
-    winner: r.winner ? kolView(r.winner) : null, proof: r.winner ? proofOf(r) : null,
+    winner: r.winner ? kolView(r.winner) : null, proof: r.winner ? proofOf(r) : null, winners: winnersOf(r, buyers),
     pool: fromUnits(r.pool), paid: fromUnits(r.winnings), voidReason: r.void_reason,
   }));
   const alsoIn = buyers.filter((b) => b.round_id === null).map((b) => ({ kol: kolView(b.kol), at: b.block_time, solscan: solscan(b.signature) }));
-  return { ...summary, outcomes: outs, history, historyKols: top, activity, myBets: mine, rounds, alsoIn, feeBps: config.feeBps, voidReason: m.void_reason };
+  return { ...summary, limits: { minBet: config.minBet, maxBet: config.maxBet, maxWalletRound: config.maxWalletRound, maxWalletShare: config.maxWalletShare, shareCapFloor: config.shareCapFloor, cutoffSeconds: config.betCutoffSeconds, maxRounds: config.maxRoundsPerMarket }, poolTotal: fromUnits(totalPool(p)), outcomes: outs, history, historyKols: top, activity, myBets: mine, rounds, alsoIn, feeBps: config.feeBps, voidReason: m.void_reason };
 }
 
 /* the result of one finished round, with the caller's own bets on it */
@@ -204,12 +210,12 @@ export function roundResult(db: DB, id: string, wallet: string | null, number?: 
   const m = getMarket(db, id);
   if (!m) throw new HttpError(404, "No market for that coin.");
   const r = number ? getRound(db, id, number) : latestFinishedRound(db, id);
-  if (!r) return { marketStatus: m.status, round: null, status: "none", winner: null, proof: null, voidReason: null, mine: [], staked: 0, paid: 0, pool: 0 };
+  if (!r) return { marketStatus: m.status, round: null, status: "none", winner: null, winners: [] as ReturnType<typeof winnersOf>, proof: null, voidReason: null, mine: [], staked: 0, paid: 0, pool: 0 };
   const mine = wallet
     ? (db.prepare("select b.*, ? round_no from bets b where b.round_id = ? and b.wallet = ? order by b.placed_at").all(r.number, r.id, wallet) as (BetRow & { round_no: number })[]).map(betView)
     : [];
   return {
-    marketStatus: m.status, round: r.number, status: r.status, winner: r.winner ? kolView(r.winner) : null,
+    marketStatus: m.status, round: r.number, status: r.status, winner: r.winner ? kolView(r.winner) : null, winners: winnersOf(r, buyersOf(db, id)),
     proof: r.winner ? proofOf(r) : null, voidReason: r.void_reason ?? (m.status === "closed" ? m.void_reason : null), mine,
     staked: mine.reduce((a, b) => a + b.amount, 0), paid: mine.reduce((a, b) => a + b.payout, 0), pool: fromUnits(r.pool),
   };
@@ -239,6 +245,15 @@ export function placeBet(db: DB, escrow: Escrow, wallet: string, id: string, kol
     if (db.prepare("select 1 from market_buyers where market_id = ? and kol = ?").get(id, kol)) {
       throw new HttpError(409, `${KOL_BY_ID.get(kol)!.name} already bought this coin. Pick a wallet that has not.`);
     }
+    /* limits on insiders and whales: a cap per wallet per round, and a cap on one wallet's share of the pool */
+    const row = db.prepare("select coalesce(sum(case when wallet = ? then amount else 0 end), 0) mine, coalesce(sum(amount), 0) total from bets where round_id = ?").get(wallet, round.id) as { mine: number; total: number };
+    const mineAfter = row.mine + amount, totalAfter = row.total + amount;
+    if (mineAfter > toUnits(config.maxWalletRound)) {
+      throw new HttpError(400, `One wallet can stake at most ${config.maxWalletRound.toLocaleString("en-US")} $WPM in a round. You have ${Math.floor(fromUnits(row.mine)).toLocaleString("en-US")} $WPM in this one.`);
+    }
+    if (mineAfter > toUnits(config.shareCapFloor) && mineAfter > totalAfter * config.maxWalletShare) {
+      throw new HttpError(409, `One wallet can hold at most ${Math.round(config.maxWalletShare * 100)}% of a round's pool once it is past ${config.shareCapFloor.toLocaleString("en-US")} $WPM. Stake less, or wait for more bets.`);
+    }
     escrow.ensureAccount(wallet);
     const r = db.prepare("insert into bets(market_id, round_id, wallet, kol, amount, placed_at) values (?, ?, ?, ?, ?, ?)").run(id, round.id, wallet, kol, amount, now);
     escrow.debit(wallet, amount, `bet ${r.lastInsertRowid} ${id} ${kol}`);
@@ -253,22 +268,34 @@ export function recordBuyer(db: DB, marketId: string, win: Win, roundId: number 
 }
 
 /*
-  Settle the open round on a buy. Bets placed at or after the buy's block time are refunded,
-  because they could have been placed by someone who already saw the buy on chain.
-  Opens the next round unless every listed wallet has now bought.
+  Settle the open round on the earliest buy(s). `wins` is one buy, or several when listed wallets bought in the same
+  slot: the order inside a block cannot be proven from public data, so a same slot tie makes all of them winners and
+  their bettors split the pool together.
+  Refunded instead of settled:
+    bets placed within BET_CUTOFF_SECONDS before the buy's block time or later (someone may have seen the buy land),
+    bets on a wallet that had already bought before this round could be settled (that wallet can never win it).
+  Opens the next round unless every listed wallet has bought or the coin hit the round limit.
   opts.nextOpenedAt lets a replay open the next round at a past time; live it is always now.
+  Safe to call twice: a round that is no longer open, or a wallet that is already in, returns null and changes nothing.
 */
-export function settleRound(db: DB, escrow: Escrow, id: string, win: Win, opts: { nextOpenedAt?: number } = {}) {
-  if (!KOL_BY_ID.has(win.kol)) return null;
+export function settleRound(db: DB, escrow: Escrow, id: string, wins: Win | Win[], opts: { nextOpenedAt?: number } = {}) {
+  const list = (Array.isArray(wins) ? wins : [wins]).filter((w) => KOL_BY_ID.has(w.kol));
+  if (!list.length) return null;
   return tx(db, () => {
     const m = getMarket(db, id);
     const round = m && m.status === "open" ? currentRound(db, id) : undefined;
     if (!m || !round) return null;
-    if (db.prepare("select 1 from market_buyers where market_id = ? and kol = ?").get(id, win.kol)) return null; /* already in, cannot settle again */
+    const inBefore = new Set((db.prepare("select kol from market_buyers where market_id = ?").all(id) as { kol: string }[]).map((r) => r.kol));
+    const fresh = list.filter((w, i) => !inBefore.has(w.kol) && list.findIndex((x) => x.kol === w.kol) === i);
+    if (!fresh.length) return null; /* already in, cannot settle again */
+    const win = fresh[0];
+    const cutoff = Math.min(...fresh.map((w) => w.blockTime)) - config.betCutoffSeconds * 1000;
     const all = db.prepare("select * from bets where round_id = ? and status = 'open'").all(round.id) as BetRow[];
-    const late = all.filter((b) => b.placed_at >= win.blockTime);
-    const fair = all.filter((b) => b.placed_at < win.blockTime);
-    const s = settlePool(fair.map((b) => ({ id: b.id, kol: b.kol, amount: b.amount })), win.kol, config.feeBps);
+    const winKols = new Set(fresh.map((w) => w.kol));
+    const refund = all.filter((b) => b.placed_at >= cutoff || (inBefore.has(b.kol) && !winKols.has(b.kol)));
+    const refundIds = new Set(refund.map((b) => b.id));
+    const fair = all.filter((b) => !refundIds.has(b.id));
+    const s = settlePool(fair.map((b) => ({ id: b.id, kol: b.kol, amount: b.amount })), fresh.map((w) => w.kol), config.feeBps);
     const upd = db.prepare("update bets set status = ?, payout = ?, fee = ? where id = ?");
     const byId = new Map(fair.map((b) => [b.id, b]));
     let winnings = 0;
@@ -276,21 +303,23 @@ export function settleRound(db: DB, escrow: Escrow, id: string, win: Win, opts: 
       const b = byId.get(r.id)!;
       upd.run(r.status, r.payout, r.fee, r.id);
       if (r.status === "won") winnings += r.payout - b.amount;
-      /* the only recipient is the wallet on the bet row */
-      if (r.payout > 0) escrow.credit(b.wallet, r.payout, r.status === "won" ? "payout" : "refund", `round ${round.number} ${id}`);
+      /* the only recipient is the wallet on the bet row, and the ledger allows one credit per bet */
+      if (r.payout > 0) escrow.credit(b.wallet, r.payout, r.status === "won" ? "payout" : "refund", `bet#${b.id} ${r.status === "won" ? "payout" : "refund"}`);
     }
-    for (const b of late) { upd.run("refunded", b.amount, 0, b.id); escrow.credit(b.wallet, b.amount, "refund", `late bet round ${round.number} ${id}`); }
+    for (const b of refund) { upd.run("refunded", b.amount, 0, b.id); escrow.credit(b.wallet, b.amount, "refund", `bet#${b.id} refund`); }
     const f = splitFee(s.fee, config.feeSplitBps);
     const now = Date.now();
     db.prepare("insert or replace into round_fees(round_id, market_id, total, team, buybacks, winners_pot, marketing, at) values (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(round.id, id, s.fee, f.team, f.buybacks, f.winnersPot + s.dust, f.marketing, now);
-    db.prepare("update rounds set status = 'settled', winner = ?, proof_sig = ?, proof_slot = ?, proof_time = ?, settled_at = ?, pool = ?, winnings = ?, fee = ? where id = ?")
-      .run(win.kol, win.signature, win.slot, win.blockTime, now, s.total, winnings, s.fee, round.id);
-    recordBuyer(db, id, win, round.id);
+    db.prepare("update rounds set status = 'settled', winner = ?, winners = ?, proof_sig = ?, proof_slot = ?, proof_time = ?, settled_at = ?, pool = ?, winnings = ?, fee = ? where id = ?")
+      .run(win.kol, fresh.map((w) => w.kol).join(","), win.signature, win.slot, win.blockTime, now, s.total, winnings, s.fee, round.id);
+    for (const w of fresh) recordBuyer(db, id, w, round.id);
     let next: number | null = null, closed = false;
     const inCount = (db.prepare("select count(*) n from market_buyers where market_id = ?").get(id) as { n: number }).n;
-    if (inCount >= KOLS.length) {
-      db.prepare("update markets set status = 'closed', closed_at = ?, void_reason = ? where id = ?").run(now, "Every listed wallet has bought this coin, so the market is done.", id);
+    const settledCount = (db.prepare("select count(*) n from rounds where market_id = ? and status = 'settled'").get(id) as { n: number }).n;
+    if (inCount >= KOLS.length || settledCount >= config.maxRoundsPerMarket) {
+      const why = inCount >= KOLS.length ? "Every listed wallet has bought this coin, so the market is done." : `This coin has had ${config.maxRoundsPerMarket} rounds, so the market is done and its slot goes to a fresh coin.`;
+      db.prepare("update markets set status = 'closed', closed_at = ?, void_reason = ? where id = ?").run(now, why, id);
       closed = true;
     } else {
       const opened = opts.nextOpenedAt ?? now;
@@ -298,7 +327,7 @@ export function settleRound(db: DB, escrow: Escrow, id: string, win: Win, opts: 
       db.prepare("insert into rounds(market_id, number, opened_at, closes_at) values (?, ?, ?, ?)").run(id, next, opened, opened + windowMs());
       db.prepare("update markets set closes_at = ? where id = ?").run(opened + windowMs(), id);
     }
-    return { round: round.number, winner: win.kol, fee: s.fee, split: f, dust: s.dust, refundedAll: s.refundedAll, late: late.length, next, closed, winnings };
+    return { round: round.number, winner: win.kol, winners: fresh.map((w) => w.kol), fee: s.fee, split: f, dust: s.dust, refundedAll: s.refundedAll, late: refund.length, next, closed, winnings };
   });
 }
 
@@ -313,7 +342,7 @@ export function closeMarket(db: DB, escrow: Escrow, id: string, reason: string) 
       const all = db.prepare("select * from bets where round_id = ? and status = 'open'").all(round.id) as BetRow[];
       for (const b of all) {
         db.prepare("update bets set status = 'refunded', payout = ? where id = ?").run(b.amount, b.id);
-        escrow.credit(b.wallet, b.amount, "refund", `closed round ${round.number} ${id}`);
+        escrow.credit(b.wallet, b.amount, "refund", `bet#${b.id} refund`);
       }
       db.prepare("update rounds set status = 'void', void_reason = ?, settled_at = ? where id = ?").run(reason, now, round.id);
     }
@@ -329,12 +358,46 @@ export function closeExpired(db: DB, escrow: Escrow, now = Date.now()) {
   return rows.length;
 }
 
+/* expire these markets' open rounds, but only the ones that really are past their deadline now */
+export function closeExpiredIds(db: DB, escrow: Escrow, ids: string[], now = Date.now()) {
+  let n = 0;
+  for (const id of ids) {
+    const r = currentRound(db, id);
+    if (r && r.closes_at <= now && closeMarket(db, escrow, id, `No listed wallet bought within ${config.marketWindowHours} hours of this round, so every bet was refunded and the market closed.`)) n++;
+  }
+  return n;
+}
+
 /* a coin that no longer passes the feed filters stops being a market. Only fresh stats count. */
 export function closeIfOffFilters(db: DB, escrow: Escrow, m: MarketRow) {
   const mcap = m.mcap_usd, liq = m.liq_usd;
   const bad = (mcap != null && mcap < config.feed.minMcapUsd) || (liq != null && liq < config.feed.minLiquidityUsd) || !saneCap(mcap, liq);
   if (!bad) return false;
   return closeMarket(db, escrow, m.id, "This coin no longer passes the market filters (market cap or liquidity), so the open round was refunded and the market closed.");
+}
+
+/*
+  Keeping the board alive. A market slot is worth keeping only while the coin trades:
+    dead coin: fresh stats show less than FEED_MIN_VOL24H_USD of volume in 24h and the market is at least 2h old, so it closes.
+    full board: a better coin (liquidity at least FEED_EVICT_LIQ_RATIO times larger) replaces the weakest market, but only a
+    market with no bets in its open round, at least 1h old, with no round settled in the last 3h. Markets people are playing stay.
+    round limit: a coin closes after MAX_ROUNDS_PER_MARKET settled rounds (see settleRound).
+*/
+export function closeIfDead(db: DB, escrow: Escrow, m: MarketRow, now = Date.now()) {
+  const v = m.vol24_usd;
+  if (v == null || v >= config.feed.minVolume24hUsd || now - m.opened_at < 2 * 3600_000) return false;
+  return closeMarket(db, escrow, m.id, `This coin stopped trading (under $${config.feed.minVolume24hUsd.toLocaleString("en-US")} in 24 hours), so the open round was refunded and the market closed.`);
+}
+
+export function evictWeakest(db: DB, escrow: Escrow, incomingLiqUsd: number, now = Date.now()): string | null {
+  const rows = db.prepare(`select m.* from markets m where m.status = 'open'
+    and m.opened_at <= ? 
+    and not exists (select 1 from bets b join rounds r on r.id = b.round_id where r.market_id = m.id and r.status = 'open')
+    and not exists (select 1 from rounds r where r.market_id = m.id and r.status = 'settled' and r.settled_at > ?)
+    order by coalesce(m.liq_usd, 0) asc, m.opened_at asc limit 1`).all(now - 3600_000, now - 3 * 3600_000) as MarketRow[];
+  const w = rows[0];
+  if (!w || incomingLiqUsd < (w.liq_usd ?? 0) * config.feed.evictLiqRatio) return null;
+  return closeMarket(db, escrow, w.id, "A stronger coin took this slot, and nobody had bet on this round, so the market closed.") ? w.id : null;
 }
 
 export function myBets(db: DB, wallet: string) {

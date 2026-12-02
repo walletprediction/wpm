@@ -39,9 +39,12 @@ export function quote(p: Pools, pick: string, stake: number, feeBps: number) {
 export type BetIn = { id: number; kol: string; amount: number };
 export type BetOut = { id: number; status: "won" | "lost" | "refunded"; payout: number; fee: number };
 
-export function settlePool(bets: BetIn[], winner: string, feeBps: number) {
+/* winner is one wallet, or several when listed wallets bought in the same slot: then bettors on any of them win together,
+   each in proportion to their stake over everything staked on the winning wallets */
+export function settlePool(bets: BetIn[], winner: string | string[], feeBps: number) {
+  const win = new Set(Array.isArray(winner) ? winner : [winner]);
   const total = bets.reduce((a, b) => a + b.amount, 0);
-  const winPool = bets.filter((b) => b.kol === winner).reduce((a, b) => a + b.amount, 0);
+  const winPool = bets.filter((b) => win.has(b.kol)).reduce((a, b) => a + b.amount, 0);
   if (winPool === 0) {
     /* nobody called it: every stake goes back, no fee */
     return { results: bets.map((b) => ({ id: b.id, status: "refunded" as const, payout: b.amount, fee: 0 })), fee: 0, dust: 0, total, winPool, refundedAll: true };
@@ -49,7 +52,7 @@ export function settlePool(bets: BetIn[], winner: string, feeBps: number) {
   const losing = total - winPool;
   let paidWinnings = 0, fee = 0;
   const results: BetOut[] = bets.map((b) => {
-    if (b.kol !== winner) return { id: b.id, status: "lost", payout: 0, fee: 0 };
+    if (!win.has(b.kol)) return { id: b.id, status: "lost", payout: 0, fee: 0 };
     const winnings = mulDiv(b.amount, losing, winPool);
     const f = feeOn(winnings, feeBps);
     paidWinnings += winnings; fee += f;

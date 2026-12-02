@@ -1,5 +1,5 @@
 /*
-  First-buy detection from a raw getTransaction result (json or jsonParsed encoding).
+  Buy detection from a raw getTransaction result (json or jsonParsed encoding).
 
   A tx counts as a BUY of mint M by wallet W when all of these hold:
     the tx succeeded (meta.err is null)
@@ -8,7 +8,12 @@
   SOL can only leave W if W signed, so a SOL buy is always W's own. A quote token can also leave
   through a delegate (some trading bots work that way), which still counts as W buying.
   Plain transfers and airdrops into W fail the "paid" test, so they never settle a market.
+
+  Size: a buy only counts when W paid at least MIN_BUY (default 0.1 SOL, WSOL included, or 20 USDC/USDT), so a dust
+  swap cannot take a round. The SOL figure is everything that left W beyond the network fee. A rent deposit or a tip
+  inside a tiny swap is therefore counted too, which is why the floor is ten times larger than any rent amount.
 */
+import { config } from "../config.ts";
 
 export const QUOTE_MINTS = new Set([
   "So11111111111111111111111111111111111111112", // WSOL
@@ -23,8 +28,19 @@ export type Buy = {
   signature: string;
   slot: number;
   blockTime: number;     // ms
-  paidLamports: bigint;  // SOL spent excluding the fee, 0 if paid in a quote token
+  paidLamports: bigint;  // SOL and WSOL spent excluding the fee, in lamports
+  paidStable: bigint;    // USDC and USDT spent, in 6 decimal units
 };
+
+export type MinBuy = { lamports: bigint; stableUnits: bigint };
+export const defaultMinBuy = (): MinBuy => ({ lamports: BigInt(config.minBuy.lamports), stableUnits: BigInt(config.minBuy.stableUnits) });
+export const WSOL = "So11111111111111111111111111111111111111112";
+const STABLES = new Set(["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]);
+
+/* true when what the wallet paid clears the minimum buy size */
+export function bigEnough(paidLamports: bigint, paidStable: bigint, min: MinBuy = defaultMinBuy()): boolean {
+  return paidLamports >= min.lamports || paidStable >= min.stableUnits;
+}
 
 type TokenBal = { mint: string; owner?: string; uiTokenAmount: { amount: string } };
 type AnyKey = string | { pubkey: string; signer?: boolean };
@@ -52,7 +68,7 @@ function tokenDeltas(pre: TokenBal[] = [], post: TokenBal[] = [], wallet: string
   return d;
 }
 
-export function detectBuys(tx: any, wallet: string): Buy[] {
+export function detectBuys(tx: any, wallet: string, min: MinBuy = defaultMinBuy()): Buy[] {
   if (!tx || !tx.meta || tx.meta.err) return [];
   const { keys, signers } = accountKeys(tx);
   const idx = keys.indexOf(wallet);
@@ -64,10 +80,15 @@ export function detectBuys(tx: any, wallet: string): Buy[] {
   }
   const spentLamports = -(lamportDelta + (isFeePayer ? fee : 0n)); // > 0 means SOL left the wallet beyond the fee
   const deltas = tokenDeltas(tx.meta.preTokenBalances, tx.meta.postTokenBalances, wallet);
-  let paidInQuote = false;
-  for (const [m, v] of deltas) if (QUOTE_MINTS.has(m) && v < 0n) paidInQuote = true;
-  const paid = spentLamports > 0n || paidInQuote;
-  if (!paid) return [];
+  let wsolOut = 0n, stableOut = 0n;
+  for (const [m, v] of deltas) {
+    if (v >= 0n) continue;
+    if (m === WSOL) wsolOut += -v;
+    else if (STABLES.has(m)) stableOut += -v;
+  }
+  const paidLamports = (spentLamports > 0n ? spentLamports : 0n) + wsolOut;
+  const paid = paidLamports > 0n || stableOut > 0n;
+  if (!paid || !bigEnough(paidLamports, stableOut, min)) return [];
   const sig = tx.transaction?.signatures?.[0] ?? "";
   const out: Buy[] = [];
   for (const [mint, v] of deltas) {
@@ -75,7 +96,7 @@ export function detectBuys(tx: any, wallet: string): Buy[] {
     out.push({
       wallet, mint, amount: v, signature: sig, slot: Number(tx.slot ?? 0),
       blockTime: Number(tx.blockTime ?? 0) * 1000,
-      paidLamports: spentLamports > 0n ? spentLamports : 0n,
+      paidLamports, paidStable: stableOut,
     });
   }
   return out;

@@ -1,13 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { detectBuys, earliest, accountKeys } from "../src/watcher/parse.ts";
+import { detectBuys, earliest, accountKeys, type MinBuy } from "../src/watcher/parse.ts";
+
+/* the real 0.04 SOL fixture swap is below the live 0.1 SOL floor, so the tests that only check detection use no floor */
+const NO_MIN: MinBuy = { lamports: 0n, stableUnits: 0n };
 
 const load = (f: string) => JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8"));
 
 test("real mainnet buy on a pump swap pool is detected for the buyer", () => {
   const fx = load("real_buy_pumpswap.json");
-  const buys = detectBuys(fx.tx, fx.wallet);
+  const buys = detectBuys(fx.tx, fx.wallet, NO_MIN);
   assert.equal(buys.length, 1);
   assert.equal(buys[0].mint, fx.mint);
   assert.equal(buys[0].signature, fx.signature);
@@ -20,14 +23,14 @@ test("real mainnet buy on a pump swap pool is detected for the buyer", () => {
 test("the same tx is not a buy for any other wallet in it", () => {
   const fx = load("real_buy_pumpswap.json");
   const { keys } = accountKeys(fx.tx);
-  for (const k of keys) if (k !== fx.wallet) assert.equal(detectBuys(fx.tx, k).length, 0, k);
+  for (const k of keys) if (k !== fx.wallet) assert.equal(detectBuys(fx.tx, k, NO_MIN).length, 0, k);
 });
 
 test("a failed tx never counts", () => {
   const fx = load("real_buy_pumpswap.json");
   const t = structuredClone(fx.tx);
   t.meta.err = { InstructionError: [0, { Custom: 6001 }] };
-  assert.equal(detectBuys(t, fx.wallet).length, 0);
+  assert.equal(detectBuys(t, fx.wallet, NO_MIN).length, 0);
 });
 
 test("tokens arriving without the wallet paying (airdrop or transfer in) do not count", () => {
@@ -37,7 +40,7 @@ test("tokens arriving without the wallet paying (airdrop or transfer in) do not 
   t.meta.postBalances[0] = t.meta.preBalances[0] - t.meta.fee;
   t.meta.preTokenBalances = t.meta.preTokenBalances.filter((b: { mint: string; owner: string }) => !(b.owner === fx.wallet && b.mint.startsWith("So111")));
   t.meta.postTokenBalances = t.meta.postTokenBalances.filter((b: { mint: string; owner: string }) => !(b.owner === fx.wallet && b.mint.startsWith("So111")));
-  assert.equal(detectBuys(t, fx.wallet).length, 0);
+  assert.equal(detectBuys(t, fx.wallet, NO_MIN).length, 0);
 });
 
 test("a sell (token balance goes down) is not a buy", () => {
@@ -45,7 +48,7 @@ test("a sell (token balance goes down) is not a buy", () => {
   const t = structuredClone(fx.tx);
   [t.meta.preTokenBalances, t.meta.postTokenBalances] = [t.meta.postTokenBalances, t.meta.preTokenBalances];
   [t.meta.preBalances, t.meta.postBalances] = [t.meta.postBalances, t.meta.preBalances];
-  assert.equal(detectBuys(t, fx.wallet).length, 0);
+  assert.equal(detectBuys(t, fx.wallet, NO_MIN).length, 0);
 });
 
 test("any KOL buy fixtures in test/fixtures/kol_*.json are detected", () => {

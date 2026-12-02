@@ -40,8 +40,12 @@ export const config = {
   rpcUrl: env("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com"),
   /* rpc requests per second the watcher allows itself; public mainnet throttles hard */
   rpcRps: num("RPC_RPS", 3),
-  watcherIntervalMs: num("WATCHER_INTERVAL_MS", 10000),
-  watchMode: (env("WATCH_MODE", "ata") === "wallet" ? "wallet" : "ata") as "ata" | "wallet",
+  watcherIntervalMs: num("WATCHER_INTERVAL_MS", 30000),
+  /* ata: token accounts only (cheapest). wallet: every transaction of every listed wallet (complete, needs a paid RPC).
+     hybrid: token accounts every pass plus a full audit of every candidate wallet before a round settles or expires. */
+  watchMode: (["wallet", "hybrid"].includes(env("WATCH_MODE", "hybrid")) ? env("WATCH_MODE", "hybrid") : "ata") as "ata" | "wallet" | "hybrid",
+  /* soft monthly credit budget of the RPC plan. Past 85% of it the token account pass slows down, audits never stop. */
+  rpcCreditBudget: num("RPC_CREDIT_BUDGET", 1_000_000),
   feedIntervalMs: num("FEED_INTERVAL_MS", 60000),
   /* how a market is picked from the graduated feed */
   feed: {
@@ -50,9 +54,19 @@ export const config = {
     minLiquidityUsd: num("FEED_MIN_LIQ_USD", 10000),
     // pools where market cap is a huge multiple of liquidity are almost always thin or wash traded
     maxMcapToLiq: num("FEED_MAX_MCAP_TO_LIQ", 50),
-    maxOpenMarkets: num("FEED_MAX_OPEN", 24),
+    maxOpenMarkets: num("FEED_MAX_OPEN", 12),
+    /* a market whose coin trades less than this in 24h (fresh stats only, market at least 2h old) is dead and closes */
+    minVolume24hUsd: num("FEED_MIN_VOL24H_USD", 5000),
+    /* a full board gives a slot to a better coin by evicting the weakest market that has no bets in its round */
+    evictLiqRatio: num("FEED_EVICT_LIQ_RATIO", 1.5),
   },
   marketWindowHours: num("MARKET_WINDOW_HOURS", 24),
+  /* a coin stops being a market after this many settled rounds, so slots keep turning over */
+  maxRoundsPerMarket: num("MAX_ROUNDS_PER_MARKET", 8),
+  /* a buy only counts when the wallet paid at least this much: 0.1 SOL (or WSOL) or 20 USDC/USDT */
+  minBuy: { lamports: num("MIN_BUY_LAMPORTS", 100_000_000), stableUnits: num("MIN_BUY_STABLE_UNITS", 20_000_000) },
+  /* bets placed within this many seconds before the settling buy's block time are refunded (nobody can snipe a buy they saw land) */
+  betCutoffSeconds: num("BET_CUTOFF_SECONDS", 30),
   /* fee on winnings in basis points: 200 = 2% */
   feeBps: num("FEE_BPS", 200),
   feeSplitBps: {
@@ -67,7 +81,11 @@ export const config = {
   escrowWallet: env("ESCROW_WALLET", ""),
   demoStartBalance: num("DEMO_START_BALANCE", 1000),
   minBet: num("MIN_BET", 10),
-  maxBet: num("MAX_BET", 100000),
+  maxBet: num("MAX_BET", 2500),
+  /* most one wallet can stake in one round, and the most of a round's pool one wallet may hold once its stake passes the floor */
+  maxWalletRound: num("MAX_WALLET_PER_ROUND", 5000),
+  maxWalletShare: num("MAX_WALLET_SHARE", 0.4),
+  shareCapFloor: num("SHARE_CAP_FLOOR", 500),
   sessionDays: num("SESSION_DAYS", 7),
   runWatcher: env("RUN_WATCHER", "1") === "1",
   runFeed: env("RUN_FEED", "1") === "1",

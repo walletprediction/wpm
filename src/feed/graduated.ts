@@ -49,8 +49,9 @@ export async function fromPumpFun(): Promise<Graduated[]> {
   }));
 }
 
-export async function dexStats(mints: string[]): Promise<Map<string, { mcap: number | null; liq: number | null; image: string | null }>> {
-  const out = new Map<string, { mcap: number | null; liq: number | null; image: string | null }>();
+export async function dexStats(mints: string[]): Promise<Map<string, { mcap: number | null; liq: number | null; image: string | null; vol24: number | null }>> {
+  const out = new Map<string, { mcap: number | null; liq: number | null; image: string | null; vol24: number | null }>();
+  const vols = new Map<string, number>();
   for (let i = 0; i < mints.length; i += 30) {
     const chunk = mints.slice(i, i + 30);
     try {
@@ -61,10 +62,13 @@ export async function dexStats(mints: string[]): Promise<Map<string, { mcap: num
         const m = p.baseToken?.address; if (!m) continue;
         const prev = out.get(m);
         const liq = p.liquidity?.usd ?? null;
-        if (!prev || (liq ?? 0) > (prev.liq ?? 0)) out.set(m, { mcap: p.marketCap ?? p.fdv ?? null, liq, image: p.info?.imageUrl ?? null });
+        const v = Number(p.volume?.h24);
+        if (Number.isFinite(v)) vols.set(m, (vols.get(m) ?? 0) + v); /* 24h volume across every pool of the coin */
+        if (!prev || (liq ?? 0) > (prev.liq ?? 0)) out.set(m, { mcap: p.marketCap ?? p.fdv ?? null, liq, image: p.info?.imageUrl ?? null, vol24: null });
       }
     } catch { /* stats are optional */ }
   }
+  for (const [m, v] of vols) { const o = out.get(m); if (o) o.vol24 = v; }
   return out;
 }
 

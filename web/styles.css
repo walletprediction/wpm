@@ -448,3 +448,16 @@ a.bl:hover { background: var(--s2); }
 .acts-list .ago a:hover { color: var(--text); }
 .won-back .alt { display: block; margin-top: 16px; text-align: center; font-weight: 600; font-size: 14px; color: var(--mute); }
 .won-back .alt:hover { color: var(--text); }
+
+/* a round with no bets yet: a calm note and the earlier rounds instead of an empty chart */
+.fresh { margin: 24px var(--pad) 0; }
+.fresh h2 { font-size: 20px; line-height: 1.2; }
+.fresh p { margin-top: 8px; max-width: 560px; font-size: 14px; line-height: 1.5; color: var(--mute); text-wrap: pretty; }
+.fresh h3 { margin-top: 24px; font-size: 14px; font-weight: 600; color: var(--mute); }
+.fresh .rules { margin-top: 8px; }
+.outs.empty .pc, .outs.empty .bar { visibility: hidden; }
+.acts-list .ago { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.bet .fine#bet-note { display: block; margin-top: 12px; font-size: 12px; line-height: 1.45; color: var(--mute); text-align: center; text-wrap: pretty; }
+.bet .fine#bet-note[hidden] { display: none; }
+@media (min-width: 900px) { .fresh { margin-left: 0; margin-right: 0; margin-top: 24px; } }
+.card-empty { padding: 20px 0; font-size: 14px; color: var(--mute); }

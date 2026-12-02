@@ -36,6 +36,7 @@
 
   all("[data-fee]").forEach(function (el) { el.textContent = String(CFG.feePct); });
   all("[data-window]").forEach(function (el) { el.textContent = String(CFG.marketWindowHours); });
+  all("[data-cfg]").forEach(function (el) { var v = CFG[el.getAttribute("data-cfg")]; if (v != null) el.textContent = Number(v).toLocaleString("en-US"); });
   all("[data-demo-start]").forEach(function (el) { el.textContent = fmt(CFG.demoStartBalance); });
   all("[data-demo]").forEach(function (el) { el.hidden = CFG.escrowMode !== "demo"; });
 
@@ -106,7 +107,7 @@
       return '<div class="orow" data-pick="' + o.kol.id + '">' + av(o.kol) + '<div class="mid"><span class="nm">' + esc(o.kol.name) + '</span><span class="bar" aria-hidden="true"><i data-w="' + pct(o.pct) + '"></i></span></div><span class="pc">' + pct(o.pct) + '%</span></div>';
     }).join("");
     var foot = '<span>' + (m.volume > 0 ? short(m.volume) + " $WPM volume" : "No bets yet") + '</span><span>' + (m.lastBuy ? esc(m.lastBuy.kol.name) + " bought " + agoShort(m.lastBuy.at) : "Graduated " + ago(m.graduatedAt)) + '</span>';
-    return '<button class="card hl" data-m="' + esc(m.id) + '"><div class="card-head"><img class="ck" src="' + esc(m.image) + '" alt="' + sym(m.symbol) + '" loading="lazy"><div class="card-t"><div class="card-q">Who buys ' + sym(m.symbol) + ' next?</div><div class="card-round">Round ' + m.round.number + '</div></div></div><div class="rows">' + rows + '</div><div class="card-foot">' + foot + '</div></button>';
+    return '<button class="card hl" data-m="' + esc(m.id) + '"><div class="card-head"><img class="ck" src="' + esc(m.image) + '" alt="' + sym(m.symbol) + '" loading="lazy"><div class="card-t"><div class="card-q">Who buys ' + sym(m.symbol) + ' next?</div><div class="card-round">Round ' + m.round.number + '</div></div></div><div class="rows">' + (m.volume > 0 ? rows : '<p class="card-empty">No bets yet this round. Be first.</p>') + '</div><div class="card-foot">' + foot + '</div></button>';
   }
   async function loadList() {
     var grid = $("grid");
@@ -196,7 +197,7 @@
     var d = st.detail, o = outcome(st.pick), stake = st.amount;
     var total = d.volume + stake, win = o.pool + stake, losing = total - win;
     var winnings = win > 0 ? stake * losing / win : 0, fee = winnings * CFG.feeBps / 10000;
-    return { share: total > 0 ? win / total : 0, net: Math.floor(winnings - fee) };
+    return { share: total > 0 ? win / total : 0, net: Math.floor(winnings - fee), whole: winnings <= 0 };
   }
   function pickable() { return st.detail.outcomes.filter(function (o) { return !o.in; }); }
   function renderMarket() {
@@ -208,12 +209,14 @@
     var ck = $("m-ck"); ck.src = d.image; ck.alt = "$" + d.symbol;
     $("m-gt").textContent = "Graduated " + ago(d.graduatedAt); $("m-gs").textContent = "";
     $("m-q2").innerHTML = $("m-q").innerHTML = "Who buys " + sym(d.symbol) + " next?";
-    var open = d.status === "open";
+    var open = d.status === "open", empty = open && d.poolTotal === 0;
     $("m-meta").innerHTML = '<span><b>Round ' + d.round.number + '</b></span><span><b>' + (d.volume > 0 ? short(d.volume) : "0") + ' $WPM</b> volume</span><span class="gr">Graduated ' + ago(d.graduatedAt) + '</span>' + (d.mcapUsd ? '<span>' + usd(d.mcapUsd) + ' mcap</span>' : "") + (d.alreadyIn ? '<span>' + d.alreadyIn + ' of ' + d.listed + ' already in</span>' : "");
     var s = "";
     if (!open) s = '<div class="status-line"><span>' + esc(d.closeReason || "This market is closed.") + '</span></div>';
     else s = '<div class="status-line"><span>Round ' + d.round.number + ' is open, <b>' + left(d.closesAt) + '</b>. ' + d.bettors + (d.bettors === 1 ? " bettor" : " bettors") + ' so far.</span></div>';
     $("m-status").innerHTML = s;
+    $("chart-sec").hidden = empty;
+    $("outs").classList.toggle("empty", empty);
     $("legend").innerHTML = d.top.slice(0, 3).map(function (o, i) { return '<span class="lg"><i style="background:' + COL[i] + '"></i>' + esc(o.kol.name) + ' <b>' + pct(o.pct) + '%</b></span>'; }).join("");
     var live = pk, already = d.outcomes.filter(function (o) { return o.in; });
     var list = st.showAll ? live : live.slice(0, 8);
@@ -228,31 +231,51 @@
     }).join("");
     var rows = [];
     d.rounds.forEach(function (r) {
-      if (r.status === "settled" && r.winner) rows.push({ t: r.settledAt || 0, html: '<div class="act">' + av(r.winner) + '<div class="tx"><b>' + esc(r.winner.name) + '</b> bought, round ' + r.number + '<br>' + (r.proof.secondsAfterOpen != null ? r.proof.secondsAfterOpen + 's after the round opened, ' : "") + (r.paid > 0 ? short(r.paid) + " $WPM paid" : r.pool > 0 ? "stakes returned" : "no bets") + '</div><div class="ago"><a href="' + esc(r.proof.solscan) + '" target="_blank" rel="noopener">Proof</a></div></div>' });
-      else rows.push({ t: r.settledAt || 0, html: '<div class="act"><div class="tx"><b>Round ' + r.number + '</b> was refunded<br>' + esc(r.voidReason || "") + '</div></div>' });
+      var ws = r.winners && r.winners.length ? r.winners : (r.winner ? [{ kol: r.winner, solscan: r.proof && r.proof.solscan }] : []);
+      if (r.status === "settled" && ws.length) {
+        var names = ws.map(function (w) { return esc(w.kol.name); }).join(" and ");
+        var proofs = ws.map(function (w) { return '<a href="' + esc(w.solscan) + '" target="_blank" rel="noopener">' + (ws.length > 1 ? "Proof for " + esc(w.kol.name) : "Proof") + '</a>'; }).join("");
+        rows.push({ t: r.settledAt || 0, html: '<div class="act">' + av(ws[0].kol) + '<div class="tx"><b>' + names + '</b> bought' + (ws.length > 1 ? " in the same slot" : "") + ', round ' + r.number + '<br>' + (r.proof.secondsAfterOpen != null ? r.proof.secondsAfterOpen + 's after the round opened, ' : "") + (r.paid > 0 ? short(r.paid) + " $WPM paid" : r.pool > 0 ? "stakes returned" : "no bets") + '</div><div class="ago">' + proofs + '</div></div>' });
+      } else rows.push({ t: r.settledAt || 0, html: '<div class="act"><div class="tx"><b>Round ' + r.number + '</b> was refunded<br>' + esc(r.voidReason || "") + '</div></div>' });
     });
     d.alsoIn.forEach(function (a) { rows.push({ t: a.at, html: '<div class="act">' + av(a.kol) + '<div class="tx"><b>' + esc(a.kol.name) + '</b> also bought<br>between rounds, no payout</div><div class="ago"><a href="' + esc(a.solscan) + '" target="_blank" rel="noopener">Proof</a></div></div>' }); });
     rows.sort(function (a, b) { return b.t - a.t; });
-    $("hist-block").hidden = !rows.length;
-    $("hist").innerHTML = rows.map(function (r) { return r.html; }).join("");
+    var rowsHtml = rows.map(function (r) { return r.html; }).join("");
+    $("hist-block").hidden = !rows.length || empty;
+    $("hist").innerHTML = rowsHtml;
+    /* a round with no bets: a calm note and the earlier rounds where the empty chart would be */
+    $("fresh").hidden = !empty;
+    if (empty) {
+      var inNames = d.outcomes.filter(function (o) { return o.in; }).map(function (o) { return esc(o.kol.name); });
+      var inTxt = inNames.length ? " Already in: " + inNames.slice(0, 3).join(", ") + (inNames.length > 3 ? " and " + (inNames.length - 3) + " more" : "") + "." : "";
+      $("fresh-t").textContent = "No bets yet this round. Be first.";
+      $("fresh-s").innerHTML = "Round " + d.round.number + " opened " + ago(d.round.openedAt) + "." + inTxt + " Pick a wallet below. If you are the only bettor and you call it, your stake comes back.";
+      $("fresh-hist").hidden = !rows.length;
+      $("fresh-rows").innerHTML = rowsHtml;
+    }
     $("rules").innerHTML =
       '<p><b>Only graduated coins.</b> ' + sym(d.symbol) + ' graduated ' + ago(d.graduatedAt) + (d.launchpad ? ' on ' + esc(d.launchpad) : "") + '. Mint <a href="https://solscan.io/token/' + esc(d.mint) + '" target="_blank" rel="noopener">' + trunc(d.mint) + '</a>.</p>' +
-      '<p><b>Any buy from these wallets settles the round.</b> The earliest buy of ' + sym(d.symbol) + ' by a listed wallet after the round opened wins. Earlier slot first, then earlier in the block. A new round opens right away without the wallets that already bought.</p>' +
+      '<p><b>Any real buy from these wallets settles the round.</b> The wallet must have paid at least ' + CFG.minBuySol + ' SOL or ' + CFG.minBuyStable + ' USDC or USDT for ' + sym(d.symbol) + '. The earliest buy after the round opened wins, and a new round opens right away without the wallets that already bought. Two wallets buying in the same slot both win and split the pool.</p>' +
       '<p>Each wallet is that KOL\u2019s main wallet for their lane, shown next to their name. Buys from any other wallet do not count.</p>' +
-      '<p>If you call the next buy right, you get paid. Bets on the other wallets lose their stake. WPM keeps a ' + CFG.feePct + '% fee on winnings. If no listed wallet buys within ' + CFG.marketWindowHours + ' hours of a round opening, that round is refunded and the market closes.</p>';
+      '<p>If you call the next buy right, you get paid. Bets on the other wallets lose their stake. WPM keeps a ' + CFG.feePct + '% fee on winnings. Bets placed in the last ' + CFG.betCutoffSeconds + ' seconds before the buy, or after it, are refunded.</p>' +
+      '<p>If no listed wallet buys within ' + CFG.marketWindowHours + ' hours of a round opening, that round is refunded and the market closes. It also closes after ' + CFG.maxRounds + ' rounds, or when the coin stops trading.</p>';
     $("acts").innerHTML = d.activity.length ? d.activity.map(function (a) {
       var hue = ["#2B4BD8", "#1F8F78", "#B8572B", "#7A4FD1", "#B08A1F"][a.wallet.charCodeAt(0) % 5];
       return '<div class="act"><div class="ck" style="background:' + hue + '">' + esc(a.wallet.charAt(0)) + '</div><div class="tx"><b>' + trunc(a.wallet) + '</b> bet ' + fmt(a.amount) + ' $WPM on ' + esc(a.kol.name) + '</div><div class="ago">' + agoShort(a.at) + '</div></div>';
     }).join("") : '<div class="act"><div class="tx">No bets in round ' + d.round.number + ' yet. Be the first.</div></div>';
-    renderBet(); drawChart(); fillBars();
+    renderBet(); if (!empty) drawChart(); fillBars();
     var more = $("more"); if (more) more.addEventListener("click", function () { st.showAll = !st.showAll; renderMarket(); });
   }
   function renderBet() {
     var d = st.detail, o = outcome(st.pick), k = o.kol, q = quoteLocal(), open = d.status === "open";
     $("bet").classList.toggle("closed", !open);
-    $("bet-sel").innerHTML = av(k) + '<div class="t"><div class="n">' + esc(k.name) + '</div><div class="l">' + esc(k.lane) + ' ' + trunc(k.wallet) + '</div></div><div class="od">' + pct(o.pct) + '<i>%</i></div>';
-    $("i-odds").textContent = pct(o.pct) + "%";
-    $("i-win").textContent = fmt(q.net) + " $WPM";
+    var empty = open && d.poolTotal === 0;
+    $("bet-sel").innerHTML = av(k) + '<div class="t"><div class="n">' + esc(k.name) + '</div><div class="l">' + esc(k.lane) + ' ' + trunc(k.wallet) + '</div></div>' + (empty ? "" : '<div class="od">' + pct(o.pct) + '<i>%</i></div>');
+    $("i-odds").textContent = empty ? "No bets yet" : pct(o.pct) + "%";
+    $("i-win").textContent = q.whole ? "The whole pool" : fmt(q.net) + " $WPM";
+    var note = $("bet-note");
+    note.hidden = !open;
+    if (open && d.limits) note.textContent = (empty ? "Nobody else is in yet, so a win returns your stake and grows with every bet after yours. " : "") + "Up to " + fmt(d.limits.maxBet) + " $WPM a bet and " + fmt(d.limits.maxWalletRound) + " a round. Bets in the last " + d.limits.cutoffSeconds + " seconds before a buy are refunded.";
     var cta = $("cta");
     if (!open) {
       var anyBets = d.myBets.length > 0;
@@ -262,7 +285,7 @@
     } else {
       cta.disabled = st.busy;
       $("c1").textContent = st.busy ? "Placing bet" : (st.me && st.me.wallet ? "Bet " + fmt(st.amount) + " $WPM on " + k.name : "Connect wallet to bet");
-      $("c2").textContent = "Round " + d.round.number + ", to win " + fmt(q.net) + " $WPM";
+      $("c2").textContent = "Round " + d.round.number + (q.whole ? ", you would take the whole pool" : ", to win " + fmt(q.net) + " $WPM");
     }
     if (document.activeElement !== $("amt")) $("amt").value = st.amount;
     all("#quick button").forEach(function (b) { b.classList.toggle("on", +b.getAttribute("data-a") === st.amount); });
@@ -310,14 +333,16 @@
     var html = "";
     if (r.status === "settled" && r.winner) {
       var k = r.winner, net = paid - staked;
+      var ws = r.winners && r.winners.length ? r.winners : [{ kol: r.winner, solscan: r.proof.solscan }];
+      var tie = ws.length > 1, names = ws.map(function (w) { return esc(w.kol.name); }).join(" and ");
       html += '<div class="won-check' + (won ? "" : " lost") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + (won ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6 6l12 12M18 6L6 18"/>') + '</svg></div>';
-      html += '<h1 class="display">' + esc(k.name) + ' bought.' + (won ? ' You won ' + fmt(Math.max(0, net)) + ' $WPM' : "") + '</h1>';
-      html += '<p class="sub">' + esc(k.name) + ' bought ' + sym(d.symbol) + ' ' + r.proof.secondsAfterOpen + ' seconds after round ' + r.round + ' opened. ' + (won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
+      html += '<h1 class="display">' + names + ' bought' + (tie ? " in the same slot" : "") + '.' + (won ? ' You won ' + fmt(Math.max(0, net)) + ' $WPM' : "") + '</h1>';
+      html += '<p class="sub">' + names + ' bought ' + sym(d.symbol) + ' ' + r.proof.secondsAfterOpen + ' seconds after round ' + r.round + ' opened.' + (tie ? " Both win, and their bettors split the pool." : "") + ' ' + (won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
       html += '<div class="won-amt"><div class="k">' + (won ? "Paid to your wallet" : mine.length ? "Stake lost" : "Pool in round " + r.round) + '</div><div class="v' + (won ? "" : " lost") + '">' + fmt(won ? paid : mine.length ? staked : r.pool) + '<small>$WPM</small></div></div>';
       var pick = mine.length ? mine[mine.length - 1].kol : null;
       html += '<div class="won-list"><div><span class="k">Round</span><b>Round ' + r.round + '</b></div>' + (mine.length ? '<div><span class="k">Your bet</span><b>' + fmt(staked) + ' $WPM</b></div><div><span class="k">Your pick</span><span class="won-who">' + av(pick) + '<b>' + esc(pick.name) + '</b></span></div>' : "") +
-        '<div><span class="k">Bought</span><span class="won-who">' + av(k) + '<b>' + esc(k.name) + '</b></span></div>' +
-        '<div><span class="k">Proof</span><a href="' + esc(r.proof.solscan) + '" target="_blank" rel="noopener"><b>' + trunc(r.proof.signature) + ' on Solscan</b></a></div></div>';
+        '<div><span class="k">Bought</span><span class="won-who">' + ws.map(function (w) { return av(w.kol) + '<b>' + esc(w.kol.name) + '</b>'; }).join("") + '</span></div>' +
+        ws.map(function (w) { return '<div><span class="k">' + (tie ? "Proof for " + esc(w.kol.name) : "Proof") + '</span><a href="' + esc(w.solscan) + '" target="_blank" rel="noopener"><b>On Solscan</b></a></div>'; }).join("") + '</div>';
     } else if (r.status === "void") {
       html += '<div class="won-check lost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></div><h1 class="display">Refunded.</h1><p class="sub">' + esc(r.voidReason || "") + '</p><div class="won-amt"><div class="k">Back in your wallet</div><div class="v lost">' + fmt(paid) + '<small>$WPM</small></div></div>';
     } else {

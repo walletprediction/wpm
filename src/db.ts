@@ -17,6 +17,7 @@ create table if not exists markets (
   closes_at integer not null,     -- ms, the open round's deadline, no buy by then = refund and close
   mcap_usd real,
   liq_usd real,
+  vol24_usd real,                 -- 24h volume from the last fresh stats, null until known
   status text not null default 'open',  -- open | closed (settled rounds live in the rounds table)
   winner text,                    -- legacy, unused since rounds
   proof_sig text,                 -- legacy
@@ -36,7 +37,8 @@ create table if not exists rounds (
   opened_at integer not null,     -- ms, buys before this do not count for this round
   closes_at integer not null,     -- ms, no buy by then = refund this round and close the market
   status text not null default 'open',  -- open | settled | void
-  winner text,                    -- kol id whose buy settled the round
+  winner text,                    -- kol id whose buy settled the round (with a same slot tie, the first of the winners)
+  winners text,                   -- every winning kol id, comma separated, more than one only on a same slot tie
   proof_sig text,
   proof_slot integer,
   proof_time integer,             -- ms, block time of the winning buy
@@ -137,6 +139,8 @@ create table if not exists seen_buys (
   tx_index integer not null default 0,
   block_time integer not null,    -- ms
   amount text not null,
+  paid_lamports text,             -- SOL and WSOL the wallet spent in the tx (null: row from before the minimum buy size)
+  paid_stable text,               -- USDC and USDT spent, 6 decimal units
   primary key (signature, wallet, mint)
 );
 create index if not exists seen_buys_mint on seen_buys(mint, slot);
@@ -152,6 +156,12 @@ create table if not exists ata_watch (
   updated_at integer not null
 );
 
+create table if not exists audit_cursor (
+  ata text primary key,
+  last_sig text,
+  updated_at integer not null
+);
+
 create table if not exists meta (k text primary key, v text);
 `;
 
@@ -163,7 +173,9 @@ export function openDb(path: string): DB {
   const cols = (db.prepare("pragma table_info(markets)").all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes("token_program")) db.exec("alter table markets add column token_program text");
   if (!cols.includes("closed_at")) db.exec("alter table markets add column closed_at integer");
+  if (!cols.includes("vol24_usd")) db.exec("alter table markets add column vol24_usd real");
   migrateRounds(db);
+  migrateGuards(db);
   return db;
 }
 
@@ -199,6 +211,23 @@ export function migrateRounds(db: DB) {
     } catch (e) { db.exec("rollback"); throw e; }
   }
   db.exec("create index if not exists bets_round on bets(round_id)");
+}
+
+/*
+  Guards that make double settlement impossible at the database level, not just in code:
+    one open round per market, one payout or refund per bet, and the winners column for same slot ties.
+  Rows read before the minimum buy size existed are dropped so the watcher re-reads them with the check on.
+*/
+export function migrateGuards(db: DB) {
+  const rc = (db.prepare("pragma table_info(rounds)").all() as { name: string }[]).map((c) => c.name);
+  if (!rc.includes("winners")) { db.exec("alter table rounds add column winners text"); db.exec("update rounds set winners = winner where winner is not null"); }
+  const sc = (db.prepare("pragma table_info(seen_buys)").all() as { name: string }[]).map((c) => c.name);
+  if (!sc.includes("paid_lamports")) {
+    db.exec("alter table seen_buys add column paid_lamports text; alter table seen_buys add column paid_stable text;");
+    db.exec("delete from seen_buys; delete from ata_watch; delete from watch_cursor;");
+  }
+  db.exec(`create unique index if not exists rounds_one_open on rounds(market_id) where status = 'open';
+    create unique index if not exists ledger_bet_once on ledger(ref) where ref glob 'bet#*';`);
 }
 
 export function tx<T>(db: DB, fn: () => T): T {

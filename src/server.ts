@@ -31,6 +31,8 @@ export function publicConfig() {
     ...site, feeBps: config.feeBps, feePct: config.feeBps / 100, feeSplitBps: config.feeSplitBps,
     escrowMode: escrow.mode, wpmMint: config.wpmMint || null, minBet: config.minBet, maxBet: config.maxBet,
     marketWindowHours: config.marketWindowHours, demoStartBalance: config.demoStartBalance,
+    betCutoffSeconds: config.betCutoffSeconds, maxWalletRound: config.maxWalletRound, maxWalletSharePct: Math.round(config.maxWalletShare * 100),
+    shareCapFloor: config.shareCapFloor, minBuySol: config.minBuy.lamports / 1e9, minBuyStable: config.minBuy.stableUnits / 1e6, maxRounds: config.maxRoundsPerMarket,
   };
 }
 

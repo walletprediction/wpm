@@ -75,10 +75,12 @@
       <div class="col">
         <h2 class="display">Rules</h2>
         <p><b>Only graduated coins.</b> No bonding curve coins, no presales.</p>
-        <p><b>Only the listed wallets count.</b> A buy means the wallet paid SOL, USDC or USDT and its balance of the coin went up. Transfers and airdrops in do not count.</p>
-        <p><b>Rounds.</b> The earliest buy by a listed wallet settles the round: earlier slot wins, then the earlier transaction in the block. Wallets that already bought are marked Already in and are left out of later rounds.</p>
-        <p><b>Late bets are refunded.</b> A bet placed after the settling buy landed on chain gets its stake back.</p>
-        <p><b>No buy, no loss.</b> If nobody picked the winner, every stake in that round is refunded. If no listed wallet buys within <span data-window>24</span> hours of a round opening, the round is refunded and the market closes. It also closes when every listed wallet has bought or the coin stops passing our market filters.</p>
+        <p><b>Only real buys by the listed wallets count.</b> The wallet must have paid at least <span data-cfg="minBuySol">0.1</span> SOL (or WSOL), or <span data-cfg="minBuyStable">20</span> USDC or USDT, and its balance of the coin went up. Smaller buys, transfers and airdrops in do not count.</p>
+        <p><b>Rounds.</b> The earliest buy by a listed wallet settles the round. Wallets that already bought are marked Already in and are left out of later rounds.</p>
+        <p><b>Same slot, both win.</b> The order of two buys inside one slot cannot be proven, so if two listed wallets buy in the same slot they both win, and their bettors split the pool together.</p>
+        <p><b>Late bets are refunded.</b> A bet placed in the last <span data-cfg="betCutoffSeconds">30</span> seconds before the settling buy, or after it, gets its stake back, so nobody can bet on a buy they watched land. So does a bet on a wallet that had already bought.</p>
+        <p><b>Bet limits.</b> A bet is <span data-cfg="minBet">10</span> to <span data-cfg="maxBet">2,500</span> $WPM. One wallet can stake <span data-cfg="maxWalletRound">5,000</span> $WPM in a round, and once it is past <span data-cfg="shareCapFloor">500</span> it cannot hold more than <span data-cfg="maxWalletSharePct">40</span>% of the pool.</p>
+        <p><b>No buy, no loss.</b> If nobody picked the winner, every stake in that round is refunded. If no listed wallet buys within <span data-window>24</span> hours of a round opening, the round is refunded and the market closes. It also closes when every listed wallet has bought, after <span data-cfg="maxRounds">8</span> rounds, when the coin stops trading, or when it stops passing our market filters.</p>
         <p><b><span data-fee>2</span>% fee on winnings.</b> Only on the part you win, never on your stake. Most of it funds the team, and part goes to $WPM buybacks, a winners pot and marketing.</p>
       </div>
     </section>
@@ -102,12 +104,21 @@
         </section>
         <div id="m-status"></div>
 
-        <section class="chart hl">
+        <section class="chart hl" id="chart-sec">
           <div class="chart-top">
             <div class="legend" id="legend"></div>
             <div class="range" id="range"><button>1H</button><button class="on">6H</button><button>1D</button><button>All</button></div>
           </div>
           <div class="plot" id="plot"></div>
+        </section>
+
+        <section class="fresh" id="fresh" hidden>
+          <h2 class="display" id="fresh-t"></h2>
+          <p id="fresh-s"></p>
+          <div id="fresh-hist" hidden>
+            <h3>Earlier rounds</h3>
+            <div class="rules hl acts-list" id="fresh-rows"></div>
+          </div>
         </section>
 
         <section class="block mouts">
@@ -142,6 +153,7 @@
             <div class="tw"><span>To win</span><b id="i-win"></b></div>
           </div>
           <button class="cta" id="cta"><span class="c1" id="c1"></span><span class="c2" id="c2"></span></button>
+          <p class="fine" id="bet-note" hidden></p>
           <p class="fine">%PAYLINE%</p>
           <p class="fine demo" data-demo hidden>Demo $WPM until the token is live. Every wallet starts with <span data-demo-start>1,000</span>.</p>
         </div>

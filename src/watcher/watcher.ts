@@ -1,37 +1,46 @@
 /*
   Buy watcher. Reads finalized chain data only; nothing else can settle a round.
 
-  Default mode "ata" (works on the free public RPC):
+  Mode "ata" (works on the free public RPC):
     Some KOL wallets get thousands of spam transactions an hour, so reading every wallet transaction
     does not scale. Instead, for every (listed wallet, open market) pair we derive the wallet's
     associated token account for that coin locally, then check all of them with getMultipleAccounts
     (100 per call). Only when an account appears, disappears or changes balance do we read that
     account's own signatures and parse those transactions with detectBuys(). A coin's token account
     only sees that wallet's trades of that coin, so there is almost nothing to read.
+    Gap: a wallet that buys and fully sells and closes the account between two passes leaves no change.
 
-  Mode "wallet" (for a paid RPC): walks every new signature of every listed wallet and parses all of them.
-    Catches buys into non-standard token accounts too, at a much higher RPC cost.
+  Mode "wallet": walks every new signature of every listed wallet and parses all of them. Complete,
+    also catches buys into non-standard token accounts, but costs one getTransaction per wallet
+    transaction (about 3,400 successful ones an hour across the 34 wallets, measured), far beyond a free plan.
 
-  Settling: every candidate buy is stored in seen_buys. The open round of a market settles on its earliest
-  stored buy by a listed wallet that has not bought this coin yet (lowest slot, then lowest index in the
-  block), but only once the cycle has looked at every wallet at a finalized slot at or past that buy, so a
-  slower wallet cannot hold an earlier buy we missed. Then the next round opens, and later buys by wallets
-  that are not yet in settle it the same way. A buy that landed before a round opened cannot settle it
-  (nobody could have bet on it), so that wallet is just marked as already in.
+  Mode "hybrid" (the default, fits the free Helius plan): the cheap token account pass above runs every cycle, and
+    before a round settles or expires the watcher audits that coin completely: for every listed wallet that has not
+    bought it, the signature history of its token account for the coin is read since the last audit (history survives
+    a closed account), and every new transaction is parsed. That closes the buy and sell gap, because a round can
+    only settle after the audit has proven no earlier buy exists, and it costs about 34 credits per settled round.
+
+  Settling: every candidate buy is stored in seen_buys. The open round of a market settles on the earliest stored
+  qualifying buy by a listed wallet that has not bought this coin yet, but only once every wallet has been read at a
+  finalized slot at or past that buy, so a slower wallet cannot hold an earlier buy we missed. Buys in the same slot
+  are a tie and all win. Then the next round opens, and later buys by wallets that are not yet in settle it the same
+  way. A buy that landed before a round opened cannot settle it (nobody could have bet on it), so that wallet is just
+  marked as already in. A buy only qualifies when the wallet paid the minimum buy size (see parse.ts).
 */
 import type { DB } from "../db.ts";
-import { setMeta } from "../db.ts";
+import { getMeta, setMeta } from "../db.ts";
 import { KOLS, KOL_BY_WALLET } from "../kols.ts";
 import { Rpc, type SigInfo } from "./rpc.ts";
-import { detectBuys } from "./parse.ts";
-import { buyersOf, closeExpired, currentRound, getMarket, openMarkets, recordBuyer, settleRound, type MarketRow } from "../markets/service.ts";
+import { bigEnough, detectBuys } from "./parse.ts";
+import { buyersOf, closeExpired, closeExpiredIds, currentRound, getMarket, openMarkets, recordBuyer, settleRound, type MarketRow, type Win } from "../markets/service.ts";
+import { config } from "../config.ts";
 import type { Escrow } from "../escrow/index.ts";
 import { associatedTokenAddress, TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "../lib/pda.ts";
 
 export type CycleStats = {
   mode: string; startedAt: number; ms: number; wallets: number; markets: number; accountsChecked: number; accountsChanged: number;
   newSigs: number; txFetched: number; buysSeen: number; settled: { market: string; round: number; kol: string; signature: string }[];
-  expired: number; rpcCalls: number; throttled: number; safeSlot: number; errors: string[];
+  expired: number; rpcCalls: number; credits: number; monthCredits: number; slowed: boolean; audits: number; throttled: number; safeSlot: number; errors: string[];
 };
 
 const MAX_TX_PER_WALLET = Number(process.env.WATCH_MAX_TX_PER_WALLET ?? 40);
@@ -46,11 +55,12 @@ export type WatcherOpts = {
 };
 
 export class Watcher {
-  db: DB; rpc: Rpc; escrow: Escrow; mode: "ata" | "wallet"; opts: WatcherOpts;
+  db: DB; rpc: Rpc; escrow: Escrow; mode: "ata" | "wallet" | "hybrid"; opts: WatcherOpts;
+  private lastFast = 0;
   private done = new Set<string>();
   private ataCache = new Map<string, string>();
   last: CycleStats | null = null;
-  constructor(db: DB, rpc: Rpc, escrow: Escrow, mode: "ata" | "wallet" = "ata", opts: WatcherOpts = {}) { this.db = db; this.rpc = rpc; this.escrow = escrow; this.mode = mode; this.opts = opts; }
+  constructor(db: DB, rpc: Rpc, escrow: Escrow, mode: "ata" | "wallet" | "hybrid" = "ata", opts: WatcherOpts = {}) { this.db = db; this.rpc = rpc; this.escrow = escrow; this.mode = mode; this.opts = opts; }
 
   private remember(sig: string) {
     this.done.add(sig);
@@ -58,11 +68,11 @@ export class Watcher {
   }
 
   private record(st: CycleStats, tx: unknown, wallet: string, s: SigInfo, mints: Map<string, MarketRow>) {
-    const insert = this.db.prepare(`insert or ignore into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount) values (?, ?, ?, ?, ?, ?, ?)`);
+    const insert = this.db.prepare(`insert or ignore into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount, paid_lamports, paid_stable) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const b of detectBuys(tx, wallet)) {
       const m = mints.get(b.mint);
       if (!m || b.blockTime < m.opened_at) continue;
-      const r = insert.run(b.signature, wallet, b.mint, b.slot, s.transactionIndex ?? 0, b.blockTime, b.amount.toString());
+      const r = insert.run(b.signature, wallet, b.mint, b.slot, s.transactionIndex ?? 0, b.blockTime, b.amount.toString(), b.paidLamports.toString(), b.paidStable.toString());
       if (r.changes) st.buysSeen++;
     }
   }
@@ -152,7 +162,8 @@ export class Watcher {
     const getCur = this.db.prepare("select last_sig from watch_cursor where wallet = ?");
     const setCur = this.db.prepare(`insert into watch_cursor(wallet, last_sig, last_slot, updated_at) values (?, ?, ?, ?)
       on conflict(wallet) do update set last_sig = excluded.last_sig, last_slot = excluded.last_slot, updated_at = excluded.updated_at`);
-    let safe = Number.MAX_SAFE_INTEGER;
+    /* every finalized tx at or below this slot is visible to the reads below, so it is the proven horizon */
+    let safe = await this.rpc.finalizedSlot();
     for (const k of KOLS) {
       st.wallets++;
       try {
@@ -180,61 +191,170 @@ export class Watcher {
   }
 
 
+  /* buys of a market that count: finished, big enough, by a listed wallet. Rows from before the size check never count. */
+  private qualifying(marketId: string, fromMs: number, toMs?: number) {
+    const rows = this.db.prepare(`select * from seen_buys where mint = ? and block_time >= ? and block_time < ? order by slot, tx_index, signature limit 600`)
+      .all(marketId, fromMs, toMs ?? Number.MAX_SAFE_INTEGER) as { signature: string; wallet: string; slot: number; block_time: number; paid_lamports: string | null; paid_stable: string | null }[];
+    return rows.filter((r) => KOL_BY_WALLET.has(r.wallet) && r.paid_lamports !== null && r.paid_stable !== null
+      && bigEnough(BigInt(r.paid_lamports), BigInt(r.paid_stable)));
+  }
+
   /* wallets that bought before the open round started cannot settle it; mark them as already in */
   private absorbGaps(marketId: string) {
     const m = getMarket(this.db, marketId), round = m && currentRound(this.db, marketId);
     if (!m || !round || round.opened_at <= m.opened_at) return;
     const known = new Set(buyersOf(this.db, marketId).map((b) => b.kol));
-    const rows = this.db.prepare(`select * from seen_buys where mint = ? and block_time >= ? and block_time < ? order by slot, tx_index, signature`)
-      .all(marketId, m.opened_at, round.opened_at) as { signature: string; wallet: string; slot: number; block_time: number }[];
-    for (const r of rows) {
-      const kol = KOL_BY_WALLET.get(r.wallet);
-      if (!kol || known.has(kol.id)) continue;
+    for (const r of this.qualifying(marketId, m.opened_at, round.opened_at)) {
+      const kol = KOL_BY_WALLET.get(r.wallet)!;
+      if (known.has(kol.id)) continue;
       known.add(kol.id);
       recordBuyer(this.db, marketId, { kol: kol.id, signature: r.signature, slot: r.slot, blockTime: r.block_time }, null);
     }
   }
 
-  private settleLoop(marketId: string, st: CycleStats) {
+  /* the earliest qualifying buy by a wallet that is not in yet, plus every other such wallet that bought in the same slot */
+  private candidate(marketId: string) {
+    const round = currentRound(this.db, marketId);
+    if (!round) return null;
+    const known = new Set(buyersOf(this.db, marketId).map((b) => b.kol));
+    const rows = this.qualifying(marketId, round.opened_at, round.closes_at).filter((r) => !known.has(KOL_BY_WALLET.get(r.wallet)!.id));
+    const first = rows[0];
+    if (!first) return null;
+    const wins: Win[] = [];
+    for (const r of rows) {
+      if (r.slot !== first.slot) break;
+      const kol = KOL_BY_WALLET.get(r.wallet)!;
+      if (!wins.some((w) => w.kol === kol.id)) wins.push({ kol: kol.id, signature: r.signature, slot: r.slot, blockTime: r.block_time });
+    }
+    return { slot: first.slot, wins, round };
+  }
+
+  /*
+    Full audit of one coin: every listed wallet that is not in yet has its token account history read since the last audit
+    (closed accounts keep their history), and every new transaction is parsed. Returns the finalized slot the audit proves,
+    or 0 when any read failed, in which case nothing may settle.
+  */
+  private async audit(m: MarketRow, st: CycleStats, mints: Map<string, MarketRow>): Promise<number> {
+    await this.ensureTokenPrograms([m]);
+    if (!m.token_program) return 0;
+    st.audits++;
+    const horizon = await this.rpc.finalizedSlot();
+    const known = new Set(buyersOf(this.db, m.id).map((b) => b.kol));
+    const getCur = this.db.prepare("select last_sig from audit_cursor where ata = ?");
+    const setCur = this.db.prepare(`insert into audit_cursor(ata, last_sig, updated_at) values (?, ?, ?)
+      on conflict(ata) do update set last_sig = excluded.last_sig, updated_at = excluded.updated_at`);
+    for (const k of KOLS) {
+      if (known.has(k.id)) continue;
+      const key = `${k.wallet}:${m.id}`;
+      let ata = this.ataCache.get(key);
+      if (!ata) { ata = associatedTokenAddress(k.wallet, m.id, m.token_program); this.ataCache.set(key, ata); }
+      try {
+        const cur = getCur.get(ata) as { last_sig: string | null } | undefined;
+        const sigs = await this.sigsSince(ata, cur?.last_sig ?? undefined, m.opened_at, 3);
+        st.newSigs += sigs.length;
+        let newest: string | null = null;
+        for (const sg of sigs) {
+          newest = sg.signature;
+          if (sg.err || (sg.blockTime ?? 0) * 1000 < m.opened_at || this.done.has(sg.signature)) continue;
+          st.txFetched++;
+          const t = await this.rpc.transaction(sg.signature);
+          this.remember(sg.signature);
+          this.record(st, t, k.wallet, sg, mints);
+        }
+        if (newest) setCur.run(ata, newest, Date.now());
+      } catch (e) {
+        st.errors.push(`audit ${k.handle}/${m.symbol}: ${(e as Error).message}`);
+        return 0;
+      }
+    }
+    return horizon;
+  }
+
+  private async settleLoop(marketId: string, st: CycleStats, mints: Map<string, MarketRow>) {
+    let audited = 0; /* the slot an audit already proved this cycle, for this coin */
     for (let guard = 0; guard < KOLS.length + 2; guard++) {
       const m = getMarket(this.db, marketId), round = m && m.status === "open" ? currentRound(this.db, marketId) : undefined;
       if (!m || !round) return;
       this.absorbGaps(marketId);
-      const known = new Set(buyersOf(this.db, marketId).map((b) => b.kol));
-      const rows = this.db.prepare(`select * from seen_buys where mint = ? and block_time >= ? order by slot, tx_index, signature limit 400`)
-        .all(marketId, round.opened_at) as { signature: string; wallet: string; slot: number; block_time: number }[];
-      const first = rows.find((r) => { const k = KOL_BY_WALLET.get(r.wallet); return !!k && !known.has(k.id); });
-      if (!first || this.opts.scanOnly) return;
-      if (st.errors.length || first.slot > st.safeSlot) return; /* wait until every wallet is proven past this slot */
-      const kol = KOL_BY_WALLET.get(first.wallet)!;
-      const win = { kol: kol.id, signature: first.signature, slot: first.slot, blockTime: first.block_time };
-      const r = settleRound(this.db, this.escrow, marketId, win, this.opts.replay ? { nextOpenedAt: first.block_time + 1000 } : {});
+      let cand = this.candidate(marketId);
+      if (!cand || this.opts.scanOnly) return;
+      let safe = st.safeSlot;
+      if (this.mode === "hybrid") {
+        /* a round may only settle after the audit proved no earlier buy exists */
+        if (!audited) {
+          audited = await this.audit(m, st, mints);
+          if (!audited) return;
+          this.absorbGaps(marketId);
+          cand = this.candidate(marketId);
+          if (!cand) return;
+        }
+        safe = Math.min(safe, audited);
+      }
+      if (st.errors.length || cand.slot > safe) return; /* wait until every wallet is proven past this slot */
+      const r = settleRound(this.db, this.escrow, marketId, cand.wins, this.opts.replay ? { nextOpenedAt: Math.min(...cand.wins.map((w) => w.blockTime)) + 1000 } : {});
       if (!r) return;
-      st.settled.push({ market: marketId, round: r.round, kol: kol.id, signature: first.signature });
+      for (const w of cand.wins) st.settled.push({ market: marketId, round: r.round, kol: w.kol, signature: w.signature });
       this.opts.onSettle?.(marketId, r);
       if (r.closed) return;
     }
   }
 
+  /* credits used so far this calendar month (Helius resets monthly). Kept in the database so a restart does not forget. */
+  private monthKey() { return "rpc_credits_" + new Date().toISOString().slice(0, 7); }
+  private monthCredits() { return getMeta<number>(this.db, this.monthKey()) ?? 0; }
+
   async cycle(): Promise<CycleStats> {
-    const st: CycleStats = { mode: this.mode, startedAt: Date.now(), ms: 0, wallets: KOLS.length, markets: 0, accountsChecked: 0, accountsChanged: 0, newSigs: 0, txFetched: 0, buysSeen: 0, settled: [], expired: 0, rpcCalls: this.rpc.calls, throttled: this.rpc.throttled, safeSlot: 0, errors: [] };
+    const st: CycleStats = { mode: this.mode, startedAt: Date.now(), ms: 0, wallets: KOLS.length, markets: 0, accountsChecked: 0, accountsChanged: 0, newSigs: 0, txFetched: 0, buysSeen: 0, settled: [], expired: 0, rpcCalls: this.rpc.calls, credits: this.rpc.credits, monthCredits: 0, slowed: false, audits: 0, throttled: this.rpc.throttled, safeSlot: 0, errors: [] };
     try {
-      st.expired = this.opts.replay ? 0 : closeExpired(this.db, this.escrow);
-      const open = openMarkets(this.db);
+      let open = openMarkets(this.db);
       st.markets = open.length;
       if (!open.length) return st;
       const mints = new Map(open.map((m) => [m.id, m]));
-      st.safeSlot = this.mode === "wallet" ? await this.walletPass(st, open, mints) : await this.ataPass(st, open, mints);
+
+      /* past 85% of the monthly credit budget the cheap pass only runs every 5 minutes; audits and settling never stop */
+      st.monthCredits = this.monthCredits();
+      st.slowed = !this.opts.replay && st.monthCredits >= config.rpcCreditBudget * 0.85;
+      const due = !st.slowed || Date.now() - this.lastFast >= 300_000;
+      if (due) {
+        this.lastFast = Date.now();
+        st.safeSlot = this.mode === "wallet" ? await this.walletPass(st, open, mints) : await this.ataPass(st, open, mints);
+      } else {
+        st.safeSlot = 0; /* nothing new was read, so nothing newer than what is stored may settle */
+      }
       if (this.mode === "wallet") st.wallets = KOLS.length;
 
-      for (const m of open) this.settleLoop(m.id, st);
+      /* a round that ran out of time is audited first: a buy the cheap pass missed settles it instead of a refund */
+      if (!this.opts.replay) {
+        const now = Date.now();
+        for (const m of open) {
+          const r = currentRound(this.db, m.id);
+          if (!r || r.closes_at > now || this.mode !== "hybrid") continue;
+          const horizon = await this.audit(m, st, mints);
+          if (horizon) { st.safeSlot = Math.max(st.safeSlot, horizon); await this.settleLoop(m.id, st, mints); }
+          else continue;
+        }
+        st.expired = this.mode === "hybrid"
+          ? closeExpiredAudited(this.db, this.escrow, open.filter((m) => { const r = currentRound(this.db, m.id); return !!r && r.closes_at <= now && st.errors.length === 0; }).map((m) => m.id))
+          : closeExpired(this.db, this.escrow);
+      }
+      open = openMarkets(this.db);
+      for (const m of open) await this.settleLoop(m.id, st, mints);
     } finally {
       st.ms = Date.now() - st.startedAt;
       st.rpcCalls = this.rpc.calls - st.rpcCalls;
+      st.credits = this.rpc.credits - st.credits;
       st.throttled = this.rpc.throttled - st.throttled;
+      st.monthCredits = this.monthCredits() + st.credits;
+      setMeta(this.db, this.monthKey(), st.monthCredits);
       this.last = st;
       setMeta(this.db, "watcher_last", st);
     }
     return st;
   }
+}
+
+/* expire only the listed markets, after their audit found no buy. A failed audit leaves the round open for the next cycle. */
+function closeExpiredAudited(db: DB, escrow: Escrow, ids: string[]) {
+  if (!ids.length) return 0;
+  return closeExpiredIds(db, escrow, ids);
 }
