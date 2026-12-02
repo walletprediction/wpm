@@ -81,6 +81,8 @@
         <p><b>Late bets are refunded.</b> A bet placed in the last <span data-cfg="betCutoffSeconds">30</span> seconds before the settling buy, or after it, gets its stake back, so nobody can bet on a buy they watched land. So does a bet on a wallet that had already bought.</p>
         <p><b>Bet limits.</b> A bet is <span data-cfg="minBet">10</span> to <span data-cfg="maxBet">2,500</span> $WPM. One wallet can stake <span data-cfg="maxWalletRound">5,000</span> $WPM in a round, and once it is past <span data-cfg="shareCapFloor">500</span> it cannot hold more than <span data-cfg="maxWalletSharePct">40</span>% of the pool.</p>
         <p><b>No buy, no loss.</b> If nobody picked the winner, every stake in that round is refunded. If no listed wallet buys within <span data-window>24</span> hours of a round opening, the round is refunded and the market closes. It also closes when every listed wallet has bought, after <span data-cfg="maxRounds">8</span> rounds, when the coin stops trading, or when it stops passing our market filters.</p>
+        <p><b>Who can bet.</b> Listed wallets cannot bet. A wallet needs at least <span data-cfg="minWalletAgeDays">7</span> days of history before its first bet.</p>
+        <p><b>Payout checks.</b> A large or unusual win can be held and checked before it is released. If it clears it is paid in full. If it does not, the stake is refunded.</p>
         <p><b><span data-fee>2</span>% fee on winnings.</b> Only on the part you win, never on your stake. Most of it funds the team, and part goes to $WPM buybacks, a winners pot and marketing.</p>
       </div>
     </section>

@@ -329,15 +329,16 @@
   function renderWon() {
     var d = st.detail, r = st.result; if (!d || !r) return;
     var mine = r.mine, staked = r.staked, paid = r.paid;
-    var won = mine.some(function (b) { return b.status === "won"; });
+    var held = mine.some(function (b) { return b.status === "held"; });
+    var won = held || mine.some(function (b) { return b.status === "won"; });
     var html = "";
     if (r.status === "settled" && r.winner) {
       var k = r.winner, net = paid - staked;
       var ws = r.winners && r.winners.length ? r.winners : [{ kol: r.winner, solscan: r.proof.solscan }];
       var tie = ws.length > 1, names = ws.map(function (w) { return esc(w.kol.name); }).join(" and ");
       html += '<div class="won-check' + (won ? "" : " lost") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + (won ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6 6l12 12M18 6L6 18"/>') + '</svg></div>';
-      html += '<h1 class="display">' + names + ' bought' + (tie ? " in the same slot" : "") + '.' + (won ? ' You won ' + fmt(Math.max(0, net)) + ' $WPM' : "") + '</h1>';
-      html += '<p class="sub">' + names + ' bought ' + sym(d.symbol) + ' ' + r.proof.secondsAfterOpen + ' seconds after round ' + r.round + ' opened.' + (tie ? " Both win, and their bettors split the pool." : "") + ' ' + (won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
+      html += '<h1 class="display">' + names + ' bought' + (tie ? " in the same slot" : "") + '.' + (held ? " Your payout is under review." : won ? ' You won ' + fmt(Math.max(0, net)) + ' $WPM' : "") + '</h1>';
+      html += '<p class="sub">' + names + ' bought ' + sym(d.symbol) + ' ' + r.proof.secondsAfterOpen + ' seconds after round ' + r.round + ' opened.' + (tie ? " Both win, and their bettors split the pool." : "") + ' ' + (held ? "You called it. Your payout is being checked before it is released." : won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
       html += '<div class="won-amt"><div class="k">' + (won ? "Paid to your wallet" : mine.length ? "Stake lost" : "Pool in round " + r.round) + '</div><div class="v' + (won ? "" : " lost") + '">' + fmt(won ? paid : mine.length ? staked : r.pool) + '<small>$WPM</small></div></div>';
       var pick = mine.length ? mine[mine.length - 1].kol : null;
       html += '<div class="won-list"><div><span class="k">Round</span><b>Round ' + r.round + '</b></div>' + (mine.length ? '<div><span class="k">Your bet</span><b>' + fmt(staked) + ' $WPM</b></div><div><span class="k">Your pick</span><span class="won-who">' + av(pick) + '<b>' + esc(pick.name) + '</b></span></div>' : "") +
@@ -362,8 +363,8 @@
       sub.textContent = rows.length ? fmt(st.me.balance) + " $WPM available." : "No bets yet. Pick a wallet on any open market.";
       box.hidden = !rows.length;
       box.innerHTML = rows.map(function (b) {
-        var label = b.status === "won" ? "+" + fmt(b.payout - b.amount) : b.status === "lost" ? "Lost" : b.status === "refunded" ? "Refunded" : "Open";
-        var small = b.status === "open" ? "waiting on a buy" : b.status === "won" ? "$WPM won" : b.status === "lost" && b.winner ? esc(b.winner.name) + " bought" : "";
+        var label = b.status === "won" ? "+" + fmt(b.payout - b.amount) : b.status === "lost" ? "Lost" : b.status === "refunded" ? "Refunded" : b.status === "held" ? "Under review" : "Open";
+        var small = b.status === "open" ? "waiting on a buy" : b.status === "won" ? "$WPM won" : b.status === "held" ? "being checked" : b.status === "lost" && b.winner ? esc(b.winner.name) + " bought" : "";
         var href = "#/market/" + esc(b.marketId) + (b.status === "open" ? "" : "/result/" + b.round);
         return '<a class="bl" href="' + href + '"><img class="ck" src="' + esc(b.image) + '" alt="" loading="lazy"><div class="tx"><b>' + fmt(b.amount) + ' $WPM</b> on <b>' + esc(b.kol.name) + '</b> to buy ' + sym(b.symbol) + ' next<br>Round ' + b.round + ', ' + agoShort(b.placedAt) + '</div><div class="st ' + esc(b.status) + '">' + label + '<small>' + small + '</small></div></a>';
       }).join("");

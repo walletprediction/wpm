@@ -10,6 +10,8 @@ import { KOLS, laneLabel } from "./kols.ts";
 import { getMarket, listMarkets, marketDetail, myBets, placeBet, quoteBet, recentPaid, roundResult, fromUnits } from "./markets/service.ts";
 import { Rpc } from "./watcher/rpc.ts";
 import { Watcher } from "./watcher/watcher.ts";
+import { ensureEligible } from "./gate/wallets.ts";
+import { setMeta } from "./db.ts";
 import { ingestOnce } from "./feed/ingest.ts";
 import { isSolanaAddress } from "./lib/base58.ts";
 import { safeImageUrl } from "./lib/text.ts";
@@ -32,7 +34,7 @@ export function publicConfig() {
     escrowMode: escrow.mode, wpmMint: config.wpmMint || null, minBet: config.minBet, maxBet: config.maxBet,
     marketWindowHours: config.marketWindowHours, demoStartBalance: config.demoStartBalance,
     betCutoffSeconds: config.betCutoffSeconds, maxWalletRound: config.maxWalletRound, maxWalletSharePct: Math.round(config.maxWalletShare * 100),
-    shareCapFloor: config.shareCapFloor, minBuySol: config.minBuy.lamports / 1e9, minBuyStable: config.minBuy.stableUnits / 1e6, maxRounds: config.maxRoundsPerMarket,
+    shareCapFloor: config.shareCapFloor, minWalletAgeDays: config.gate.minWalletAgeDays, reviewAbove: config.review.winAbove, minBuySol: config.minBuy.lamports / 1e9, minBuyStable: config.minBuy.stableUnits / 1e6, maxRounds: config.maxRoundsPerMarket,
   };
 }
 
@@ -59,6 +61,25 @@ function token(req: IncomingMessage): string | null {
   if (a?.startsWith("Bearer ")) return a.slice(7);
   const m = (req.headers.cookie ?? "").match(/(?:^|;\s*)wpm_session=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : null;
+}
+
+/* wallet checks use their own rate limited client so a burst of new wallets can not starve the watcher; their credits count toward the same monthly total */
+let gateClient: Rpc | null = null;
+function gateRpc() {
+  if (!gateClient) {
+    const r = new Rpc(config.rpcUrl, Math.max(1, Math.floor(config.rpcRps / 2)));
+    const call = r.call.bind(r);
+    r.call = async <T>(method: string, params: unknown[]) => {
+      const before = r.credits;
+      try { return await call<T>(method, params); }
+      finally {
+        const key = "rpc_credits_" + new Date().toISOString().slice(0, 7);
+        setMeta(db, key, (getMeta<number>(db, key) ?? 0) + (r.credits - before));
+      }
+    };
+    gateClient = r;
+  }
+  return gateClient;
 }
 
 /* simple per-ip limiter for writes */
@@ -115,7 +136,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 
   if (M === "GET" && p === "/api/config") return send(res, 200, publicConfig());
   if (M === "GET" && p === "/api/kols") return send(res, 200, KOLS.map((k) => ({ ...k, lane: laneLabel(k.lane) })));
-  if (M === "GET" && p === "/api/status") return send(res, 200, { feed: getMeta(db, "feed_last"), watcher: getMeta(db, "watcher_last"), rpc: config.rpcUrl.replace(/(api[-_]?key=)[^&]+/i, "$1***"), escrow: escrow.mode });
+  if (M === "GET" && p === "/api/status") return send(res, 200, { feed: getMeta(db, "feed_last"), watcher: getMeta(db, "watcher_last"), rpc: "configured", watchMode: config.watchMode, escrow: escrow.mode });
   if (M === "GET" && p === "/api/markets") {
     return send(res, 200, listMarkets(db, { sort: url.searchParams.get("sort") ?? "hot", status: url.searchParams.get("status") ?? "open", q: url.searchParams.get("q") ?? "" }));
   }
@@ -132,6 +153,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     limit(req);
     if (!wallet) throw new HttpError(401, "Connect your wallet first.");
     const b = await readBody(req);
+    /* on chain wallet check first (cached), then placeBet, which only trusts the stored verdict */
+    await ensureEligible(db, gateRpc(), wallet);
     return send(res, 200, placeBet(db, escrow, wallet, m[1], String(b.kol ?? ""), Number(b.amount)));
   }
   if (M === "GET" && p === "/api/me") {
@@ -222,6 +245,6 @@ export function startLoops() {
 }
 
 if (import.meta.main) {
-  server.listen(config.port, () => console.log(`WPM on http://localhost:${config.port}  escrow=${escrow.mode}  rpc=${config.rpcUrl.replace(/(api[-_]?key=)[^&]+/i, "$1***")}`));
+  server.listen(config.port, () => console.log(`WPM on http://localhost:${config.port}  escrow=${escrow.mode}  rpc=configured  watch=${config.watchMode}`));
   startLoops();
 }

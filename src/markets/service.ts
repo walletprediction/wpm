@@ -14,6 +14,10 @@
 */
 import { saneCap } from "../feed/graduated.ts";
 import type { DB } from "../db.ts";
+import * as q from "../db/queries.ts";
+import { assertMayBet } from "../gate/wallets.ts";
+import { holdReason } from "../gate/flags.ts";
+import type { MarketRow, RoundRow, BetRow, Buyer } from "../db/queries.ts";
 import { tx } from "../db.ts";
 import { config } from "../config.ts";
 import { KOLS, KOL_BY_ID, laneLabel } from "../kols.ts";
@@ -23,17 +27,7 @@ import { isSolanaAddress } from "../lib/base58.ts";
 import { cleanLabel, safeImageUrl } from "../lib/text.ts";
 import { quote, settlePool, shares, splitFee, totalPool, type Pools } from "./odds.ts";
 
-export type MarketRow = {
-  id: string; symbol: string; name: string; image_url: string | null; launchpad: string | null; pool: string | null;
-  graduated_at: number; opened_at: number; closes_at: number; mcap_usd: number | null; liq_usd: number | null;
-  status: "open" | "closed"; void_reason: string | null; closed_at: number | null; vol24_usd?: number | null; source: string | null; created_at: number; token_program?: string | null;
-};
-export type RoundRow = {
-  id: number; market_id: string; number: number; opened_at: number; closes_at: number; status: "open" | "settled" | "void";
-  winner: string | null; proof_sig: string | null; proof_slot: number | null; proof_time: number | null; settled_at: number | null;
-  void_reason: string | null; pool: number; winnings: number; fee: number;
-};
-export type BetRow = { id: number; market_id: string; round_id: number; wallet: string; kol: string; amount: number; placed_at: number; status: string; payout: number; fee: number };
+export type { MarketRow, RoundRow, BetRow } from "../db/queries.ts";
 export type Win = { kol: string; signature: string; slot: number; blockTime: number };
 
 const UNIT = () => 10 ** config.wpmDecimals;
@@ -69,31 +63,13 @@ export function updateMarketStats(db: DB, mint: string, mcap: number | null, liq
   db.prepare("update markets set mcap_usd = coalesce(?, mcap_usd), liq_usd = coalesce(?, liq_usd), vol24_usd = coalesce(?, vol24_usd) where id = ?").run(mcap, liq, vol24, mint);
 }
 
-export function getMarket(db: DB, id: string): MarketRow | undefined {
-  return db.prepare("select * from markets where id = ?").get(id) as MarketRow | undefined;
-}
-export function openMarkets(db: DB): MarketRow[] {
-  return db.prepare("select * from markets where status = 'open' order by opened_at").all() as MarketRow[];
-}
-export function currentRound(db: DB, marketId: string): RoundRow | undefined {
-  return db.prepare("select * from rounds where market_id = ? and status = 'open' order by number desc limit 1").get(marketId) as RoundRow | undefined;
-}
-export function getRound(db: DB, marketId: string, number: number): RoundRow | undefined {
-  return db.prepare("select * from rounds where market_id = ? and number = ?").get(marketId, number) as RoundRow | undefined;
-}
-export function latestFinishedRound(db: DB, marketId: string): RoundRow | undefined {
-  return db.prepare("select * from rounds where market_id = ? and status != 'open' order by number desc limit 1").get(marketId) as RoundRow | undefined;
-}
-type Buyer = { kol: string; signature: string; slot: number; block_time: number; round_id: number | null };
-export function buyersOf(db: DB, marketId: string): Buyer[] {
-  return db.prepare("select kol, signature, slot, block_time, round_id from market_buyers where market_id = ? order by block_time, slot").all(marketId) as Buyer[];
-}
+import { getMarket, openMarkets, currentRound, getRound, latestFinishedRound, buyersOf } from "../db/queries.ts";
+export { getMarket, openMarkets, currentRound, getRound, latestFinishedRound, buyersOf };
 
 function poolsFor(db: DB, roundId: number): Pools {
   const p: Pools = {};
   for (const k of KOLS) p[k.id] = 0;
-  const rows = db.prepare("select kol, sum(amount) a from bets where round_id = ? group by kol").all(roundId) as { kol: string; a: number }[];
-  for (const r of rows) p[r.kol] = r.a;
+  for (const r of q.poolSums(db, roundId)) p[r.kol] = r.a;
   return p;
 }
 
@@ -237,6 +213,8 @@ export function placeBet(db: DB, escrow: Escrow, wallet: string, id: string, kol
   }
   const amount = toUnits(Math.floor(amountWpm));
   return tx(db, () => {
+    assertMayBet(db, wallet); /* listed wallets, the block list, and the stored on chain verdict (see gate/wallets.ts) */
+    if (q.inactiveKolIds(db).has(kol)) throw new HttpError(409, "That wallet is not in play right now.");
     const m = getMarket(db, id);
     if (!m) throw new HttpError(404, "No market for that coin.");
     const now = Date.now();
@@ -298,11 +276,21 @@ export function settleRound(db: DB, escrow: Escrow, id: string, wins: Win | Win[
     const s = settlePool(fair.map((b) => ({ id: b.id, kol: b.kol, amount: b.amount })), fresh.map((w) => w.kol), config.feeBps);
     const upd = db.prepare("update bets set status = ?, payout = ?, fee = ? where id = ?");
     const byId = new Map(fair.map((b) => [b.id, b]));
-    let winnings = 0;
+    const ctx = { roundId: round.id, kol: win.kol, buyTime: Math.min(...fresh.map((w) => w.blockTime)) };
+    const winning = s.results.filter((r) => r.status === "won").map((r) => byId.get(r.id)!);
+    let winnings = 0, held = 0, heldAmount = 0;
     for (const r of s.results) {
       const b = byId.get(r.id)!;
-      upd.run(r.status, r.payout, r.fee, r.id);
       if (r.status === "won") winnings += r.payout - b.amount;
+      /* a winning bet that trips a review flag is neither paid nor refunded: it waits as 'held' until a person releases or rejects it */
+      const why = r.status === "won" ? holdReason(db, b, r.payout, ctx, winning) : null;
+      if (why) {
+        upd.run("held", 0, r.fee, r.id);
+        db.prepare("insert into payout_holds(bet_id, wallet, round_id, amount, stake, reason, created_at) values (?, ?, ?, ?, ?, ?, ?)").run(b.id, b.wallet, round.id, r.payout, b.amount, why, Date.now());
+        held++; heldAmount += r.payout;
+        continue;
+      }
+      upd.run(r.status, r.payout, r.fee, r.id);
       /* the only recipient is the wallet on the bet row, and the ledger allows one credit per bet */
       if (r.payout > 0) escrow.credit(b.wallet, r.payout, r.status === "won" ? "payout" : "refund", `bet#${b.id} ${r.status === "won" ? "payout" : "refund"}`);
     }
@@ -314,6 +302,8 @@ export function settleRound(db: DB, escrow: Escrow, id: string, wins: Win | Win[
     db.prepare("update rounds set status = 'settled', winner = ?, winners = ?, proof_sig = ?, proof_slot = ?, proof_time = ?, settled_at = ?, pool = ?, winnings = ?, fee = ? where id = ?")
       .run(win.kol, fresh.map((w) => w.kol).join(","), win.signature, win.slot, win.blockTime, now, s.total, winnings, s.fee, round.id);
     for (const w of fresh) recordBuyer(db, id, w, round.id);
+    q.insertSettlement(db, { round_id: round.id, market_id: id, round_number: round.number, winning_kol: win.kol, winners: fresh.map((w) => w.kol).join(","), buy_sig: win.signature, slot: win.slot,
+      block_time: win.blockTime, solscan_url: solscan(win.signature), pool: s.total, winnings, fee: s.fee, settled_at: now });
     let next: number | null = null, closed = false;
     const inCount = (db.prepare("select count(*) n from market_buyers where market_id = ?").get(id) as { n: number }).n;
     const settledCount = (db.prepare("select count(*) n from rounds where market_id = ? and status = 'settled'").get(id) as { n: number }).n;
@@ -327,7 +317,38 @@ export function settleRound(db: DB, escrow: Escrow, id: string, wins: Win | Win[
       db.prepare("insert into rounds(market_id, number, opened_at, closes_at) values (?, ?, ?, ?)").run(id, next, opened, opened + windowMs());
       db.prepare("update markets set closes_at = ? where id = ?").run(opened + windowMs(), id);
     }
-    return { round: round.number, winner: win.kol, winners: fresh.map((w) => w.kol), fee: s.fee, split: f, dust: s.dust, refundedAll: s.refundedAll, late: refund.length, next, closed, winnings };
+    return { round: round.number, winner: win.kol, winners: fresh.map((w) => w.kol), fee: s.fee, split: f, dust: s.dust, refundedAll: s.refundedAll, late: refund.length, next, closed, winnings, held, heldAmount };
+  });
+}
+
+/*
+  Review of held payouts (a person runs these through scripts/review-holds.ts; there is no HTTP route for them).
+  release: the bet is paid exactly as it would have been.
+  reject:  the stake is refunded, the winnings are forfeited into the round's winners pot, and the wallet is blocked.
+  Either way the hold is closed in the same transaction that moves the money, so it can not be done twice.
+*/
+export function releaseHold(db: DB, escrow: Escrow, holdId: number, note = "") {
+  return tx(db, () => {
+    const h = q.getHold(db, holdId);
+    if (!h || h.status !== "held") return null;
+    const b = db.prepare("select * from bets where id = ?").get(h.bet_id) as BetRow;
+    db.prepare("update bets set status = 'won', payout = ? where id = ?").run(h.amount, b.id);
+    escrow.credit(b.wallet, h.amount, "payout", `bet#${b.id} payout`);
+    db.prepare("update payout_holds set status = 'released', reviewed_at = ?, note = ? where id = ?").run(Date.now(), note, h.id);
+    return { bet: b.id, wallet: b.wallet, paid: h.amount };
+  });
+}
+export function rejectHold(db: DB, escrow: Escrow, holdId: number, note = "") {
+  return tx(db, () => {
+    const h = q.getHold(db, holdId);
+    if (!h || h.status !== "held") return null;
+    const b = db.prepare("select * from bets where id = ?").get(h.bet_id) as BetRow;
+    db.prepare("update bets set status = 'refunded', payout = ?, fee = 0 where id = ?").run(h.stake, b.id);
+    escrow.credit(b.wallet, h.stake, "refund", `bet#${b.id} refund`);
+    db.prepare("update round_fees set winners_pot = winners_pot + ? where round_id = ?").run(h.amount - h.stake, h.round_id);
+    db.prepare("update payout_holds set status = 'rejected', reviewed_at = ?, note = ? where id = ?").run(Date.now(), note, h.id);
+    q.putWalletBlock(db, b.wallet, `payout rejected: ${h.reason}`, "review");
+    return { bet: b.id, wallet: b.wallet, refunded: h.stake, forfeited: h.amount - h.stake };
   });
 }
 

@@ -86,6 +86,28 @@ export const config = {
   maxWalletRound: num("MAX_WALLET_PER_ROUND", 5000),
   maxWalletShare: num("MAX_WALLET_SHARE", 0.4),
   shareCapFloor: num("SHARE_CAP_FLOOR", 500),
+  /* who may bet. full: not a listed wallet, not blocked, old enough, and not funded from a listed wallet within a few hops
+     (checked on chain before the first bet and cached). static: only the listed wallets and the block list. off: tests only. */
+  gate: {
+    mode: (["static", "off"].includes(env("WALLET_GATE", "full")) ? env("WALLET_GATE", "full") : "full") as "full" | "static" | "off",
+    minWalletAgeDays: num("GATE_MIN_AGE_DAYS", 7),
+    hops: num("GATE_HOPS", 2),               /* funding hops walked back: wallet <- funder <- funder */
+    branch: num("GATE_BRANCH", 2),           /* largest funders followed from each address */
+    txPerAddress: num("GATE_TX_PER_ADDRESS", 3), /* oldest transactions read per address to find who funded it */
+    hubSigs: num("GATE_HUB_SIGS", 1000),     /* an address with this many signatures on one page is an exchange or a bot, not walked further */
+    minFundingLamports: num("GATE_MIN_FUNDING_LAMPORTS", 10_000_000), /* smaller transfers are dust and ignored */
+    okTtlHours: num("GATE_OK_TTL_HOURS", 168),
+    retryMinutes: num("GATE_RETRY_MINUTES", 60),
+    maxChecksPerMinute: num("GATE_MAX_CHECKS_PER_MIN", 20),
+  },
+  /* winnings that are held for a person to look at before they are paid */
+  review: {
+    winAbove: num("REVIEW_WIN_ABOVE", 1500),       /* winnings of one bet at or above this many $WPM */
+    minHistory: num("REVIEW_MIN_HISTORY", 4),      /* a wallet with at least this many settled bets ... */
+    winRate: num("REVIEW_WIN_RATE", 0.8),          /* ... that won at least this share of them */
+    lateSeconds: num("REVIEW_LATE_SECONDS", 300),  /* a stake of lateStake or more placed within this long before the winning buy */
+    lateStake: num("REVIEW_LATE_STAKE", 500),
+  },
   sessionDays: num("SESSION_DAYS", 7),
   runWatcher: env("RUN_WATCHER", "1") === "1",
   runFeed: env("RUN_FEED", "1") === "1",

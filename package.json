@@ -10,7 +10,7 @@
     "start": "node src/server.ts",
     "dev": "node --watch src/server.ts",
     "worker": "node scripts/worker.ts",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --import ./test/setup.ts --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "live-check": "node scripts/live-check.ts",
     "seed:demo": "node scripts/seed-demo.ts",

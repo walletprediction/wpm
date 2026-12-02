@@ -17,18 +17,14 @@ import { Rpc } from "../src/watcher/rpc.ts";
 import { Watcher } from "../src/watcher/watcher.ts";
 import { fromJupiter } from "../src/feed/graduated.ts";
 import { KOL_BY_ID } from "../src/kols.ts";
-import { demoBet, demoWallet } from "./demo-lib.ts";
+import { demoBet, demoWallet, purgeMarket } from "./demo-lib.ts";
 
 const arg = (k: string, d = "") => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const mint = arg("--mint", "F48FcVZSX7yj17mN8ig4GQKY6gM4QK3gzRgxTrTegam4");
 const db = openDb(config.dbPath);
 const escrow = new DemoEscrow(db);
 
-if (process.argv.includes("--reset")) {
-  for (const t of ["round_fees", "bets", "market_buyers", "ata_watch", "rounds"]) db.prepare(`delete from ${t} where market_id = ?`).run(mint);
-  db.prepare("delete from seen_buys where mint = ?").run(mint);
-  db.prepare("delete from markets where id = ?").run(mint);
-}
+if (process.argv.includes("--reset")) purgeMarket(db, mint);
 
 if (!getMarket(db, mint)) {
   const g = (await fromJupiter()).find((x) => x.mint === mint);
@@ -45,7 +41,7 @@ const m = getMarket(db, mint)!;
 const rpc = new Rpc(config.rpcUrl, config.rpcRps);
 
 /* 1. scan only: learn when each listed wallet really bought, settle nothing */
-const scan = new Watcher(db, rpc, escrow, "ata", { replay: true, scanOnly: true });
+const scan = new Watcher(db, rpc, escrow, "hybrid", { replay: true, scanOnly: true });
 for (let i = 0; i < 2; i++) { const s = await scan.cycle(); console.log(`scan: ${s.accountsChecked} accounts, ${s.txFetched} tx, ${s.buysSeen} buys${s.errors.length ? " errors " + s.errors.join("; ") : ""}`); }
 
 /* the order the wallets bought in, one entry per wallet, from the stored chain data */
@@ -61,18 +57,18 @@ let amtI = 0;
 const bettor = arg("--bettor");
 function betRound(n: number, opensAt: number) {
   const next = plan[n - 1];
-  if (!next || next.at - opensAt < 4000) return;
+  if (!next || next.at - opensAt < 60_000) return; /* bets must land more than the 30s cutoff before the buy */
   const inIds = new Set(plan.slice(0, n - 1).map((x) => x.kol));
   const others = KOLS.map((k) => k.id).filter((id) => !inIds.has(id) && id !== next.kol);
   const pickIds = [next.kol, others[(n * 3) % others.length], others[(n * 3 + 7) % others.length], next.kol, others[(n * 3 + 13) % others.length]];
-  const gap = next.at - opensAt;
+  const gap = next.at - opensAt - 35_000;
   if (bettor) demoBet(db, escrow, bettor, mint, next.kol, 250, opensAt + Math.floor(gap * 0.5));
   pickIds.forEach((kol, i) => demoBet(db, escrow, demoWallet(), mint, kol, AMTS[amtI++ % AMTS.length], opensAt + Math.floor(gap * (0.1 + 0.2 * i))));
 }
 betRound(1, m.opened_at);
 
 /* 3. the real watcher settles round after round, bets for the next round go in as each one opens */
-const w = new Watcher(db, rpc, escrow, "ata", {
+const w = new Watcher(db, rpc, escrow, "hybrid", {
   replay: true,
   onSettle: (id, r) => { if (id === mint && r.next) { const row = db.prepare("select opened_at from rounds where market_id = ? and number = ?").get(id, r.next) as { opened_at: number }; betRound(r.next, row.opened_at); } },
 });

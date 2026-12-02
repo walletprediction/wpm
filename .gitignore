@@ -6,3 +6,5 @@ data/img-cache/
 dist/
 *.log
 data/shots-key.hex
+
+data/*.bak-*

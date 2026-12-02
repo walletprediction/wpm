@@ -28,6 +28,7 @@
   marked as already in. A buy only qualifies when the wallet paid the minimum buy size (see parse.ts).
 */
 import type { DB } from "../db.ts";
+import * as q from "../db/queries.ts";
 import { getMeta, setMeta } from "../db.ts";
 import { KOLS, KOL_BY_WALLET } from "../kols.ts";
 import { Rpc, type SigInfo } from "./rpc.ts";
@@ -62,18 +63,20 @@ export class Watcher {
   last: CycleStats | null = null;
   constructor(db: DB, rpc: Rpc, escrow: Escrow, mode: "ata" | "wallet" | "hybrid" = "ata", opts: WatcherOpts = {}) { this.db = db; this.rpc = rpc; this.escrow = escrow; this.mode = mode; this.opts = opts; }
 
+  /* kols.json is the seed, the kols table decides who is watched: a wallet switched off there is not read and cannot settle a round */
+  private activeKols() { const off = q.inactiveKolIds(this.db); return KOLS.filter((k) => !off.has(k.id)); }
+
   private remember(sig: string) {
     this.done.add(sig);
     if (this.done.size > 50000) this.done = new Set([...this.done].slice(-25000));
   }
 
   private record(st: CycleStats, tx: unknown, wallet: string, s: SigInfo, mints: Map<string, MarketRow>) {
-    const insert = this.db.prepare(`insert or ignore into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount, paid_lamports, paid_stable) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const b of detectBuys(tx, wallet)) {
       const m = mints.get(b.mint);
       if (!m || b.blockTime < m.opened_at) continue;
-      const r = insert.run(b.signature, wallet, b.mint, b.slot, s.transactionIndex ?? 0, b.blockTime, b.amount.toString(), b.paidLamports.toString(), b.paidStable.toString());
-      if (r.changes) st.buysSeen++;
+      const added = q.insertSeenBuy(this.db, { signature: b.signature, wallet, mint: b.mint, slot: b.slot, txIndex: s.transactionIndex ?? 0, blockTime: b.blockTime, amount: b.amount.toString(), paidLamports: b.paidLamports.toString(), paidStable: b.paidStable.toString() });
+      if (added) st.buysSeen++;
     }
   }
 
@@ -98,7 +101,7 @@ export class Watcher {
       const r = await this.rpc.multipleAccounts(chunk.map((m) => m.id));
       r.value.forEach((acc, j) => {
         const prog = acc?.owner === TOKEN_2022_PROGRAM ? TOKEN_2022_PROGRAM : TOKEN_PROGRAM;
-        if (acc) { this.db.prepare("update markets set token_program = ? where id = ?").run(prog, chunk[j].id); chunk[j].token_program = prog; }
+        if (acc) { q.setTokenProgram(this.db, chunk[j].id, prog); chunk[j].token_program = prog; }
       });
     }
   }
@@ -110,7 +113,7 @@ export class Watcher {
     for (const m of open) {
       if (!m.token_program) continue;
       const already = new Set(buyersOf(this.db, m.id).map((b) => b.kol));
-      for (const k of KOLS) {
+      for (const k of this.activeKols()) {
         if (already.has(k.id)) continue; /* already bought this coin, nothing more to watch */
         const key = `${k.wallet}:${m.id}`;
         let ata = this.ataCache.get(key);
@@ -119,9 +122,6 @@ export class Watcher {
       }
     }
     let safe = Number.MAX_SAFE_INTEGER;
-    const getPrev = this.db.prepare("select present, amount, last_sig from ata_watch where ata = ?");
-    const upsert = this.db.prepare(`insert into ata_watch(ata, market_id, kol, wallet, present, amount, last_sig, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)
-      on conflict(ata) do update set present = excluded.present, amount = excluded.amount, last_sig = coalesce(excluded.last_sig, ata_watch.last_sig), updated_at = excluded.updated_at`);
     for (let i = 0; i < pairs.length; i += 100) {
       const chunk = pairs.slice(i, i + 100);
       const r = await this.rpc.multipleAccounts(chunk.map((p) => p.ata));
@@ -132,7 +132,7 @@ export class Watcher {
         const parsed = (acc?.data as { parsed?: { info?: { tokenAmount?: { amount?: string } } } } | undefined)?.parsed;
         const present = acc ? 1 : 0;
         const amount = parsed?.info?.tokenAmount?.amount ?? "0";
-        const prev = getPrev.get(p.ata) as { present: number; amount: string; last_sig: string | null } | undefined;
+        const prev = q.getAtaWatch(this.db, p.ata);
         const changed = prev ? prev.present !== present || prev.amount !== amount : present === 1;
         if (!changed) continue;
         st.accountsChanged++;
@@ -148,7 +148,7 @@ export class Watcher {
             this.remember(s.signature);
             this.record(st, tx, p.wallet, s, mints);
           }
-          upsert.run(p.ata, p.market.id, p.kol, p.wallet, present, amount, newest, Date.now());
+          q.upsertAtaWatch(this.db, { ata: p.ata, marketId: p.market.id, kol: p.kol, wallet: p.wallet, present, amount, lastSig: newest });
         } catch (e) {
           st.errors.push(`${p.kol}/${p.market.symbol}: ${(e as Error).message}`);
         }
@@ -159,16 +159,12 @@ export class Watcher {
 
   private async walletPass(st: CycleStats, open: MarketRow[], mints: Map<string, MarketRow>) {
     const since = open.length ? Math.min(...open.map((m) => m.opened_at)) : Date.now();
-    const getCur = this.db.prepare("select last_sig from watch_cursor where wallet = ?");
-    const setCur = this.db.prepare(`insert into watch_cursor(wallet, last_sig, last_slot, updated_at) values (?, ?, ?, ?)
-      on conflict(wallet) do update set last_sig = excluded.last_sig, last_slot = excluded.last_slot, updated_at = excluded.updated_at`);
     /* every finalized tx at or below this slot is visible to the reads below, so it is the proven horizon */
     let safe = await this.rpc.finalizedSlot();
-    for (const k of KOLS) {
+    for (const k of this.activeKols()) {
       st.wallets++;
       try {
-        const cur = getCur.get(k.wallet) as { last_sig: string } | undefined;
-        const sigs = await this.sigsSince(k.wallet, cur?.last_sig, since);
+        const sigs = await this.sigsSince(k.wallet, q.getWalletCursor(this.db, k.wallet) ?? undefined, since);
         st.newSigs += sigs.length;
         let fetched = 0, lastDone: SigInfo | undefined, capped = false;
         for (const s of sigs) {
@@ -179,7 +175,7 @@ export class Watcher {
           this.remember(s.signature); lastDone = s;
           this.record(st, tx, k.wallet, s, mints);
         }
-        if (lastDone) setCur.run(k.wallet, lastDone.signature, lastDone.slot, Date.now());
+        if (lastDone) q.setWalletCursor(this.db, k.wallet, lastDone.signature, lastDone.slot);
         /* if this wallet still has unread signatures, nothing after its cursor is proven absent */
         if (capped && lastDone) safe = Math.min(safe, lastDone.slot);
       } catch (e) {
@@ -193,9 +189,9 @@ export class Watcher {
 
   /* buys of a market that count: finished, big enough, by a listed wallet. Rows from before the size check never count. */
   private qualifying(marketId: string, fromMs: number, toMs?: number) {
-    const rows = this.db.prepare(`select * from seen_buys where mint = ? and block_time >= ? and block_time < ? order by slot, tx_index, signature limit 600`)
-      .all(marketId, fromMs, toMs ?? Number.MAX_SAFE_INTEGER) as { signature: string; wallet: string; slot: number; block_time: number; paid_lamports: string | null; paid_stable: string | null }[];
-    return rows.filter((r) => KOL_BY_WALLET.has(r.wallet) && r.paid_lamports !== null && r.paid_stable !== null
+    const off = q.inactiveKolIds(this.db);
+    const rows = q.seenBuysBetween(this.db, marketId, fromMs, toMs ?? Number.MAX_SAFE_INTEGER);
+    return rows.filter((r) => KOL_BY_WALLET.has(r.wallet) && !off.has(KOL_BY_WALLET.get(r.wallet)!.id) && r.paid_lamports !== null && r.paid_stable !== null
       && bigEnough(BigInt(r.paid_lamports), BigInt(r.paid_stable)));
   }
 
@@ -240,17 +236,13 @@ export class Watcher {
     st.audits++;
     const horizon = await this.rpc.finalizedSlot();
     const known = new Set(buyersOf(this.db, m.id).map((b) => b.kol));
-    const getCur = this.db.prepare("select last_sig from audit_cursor where ata = ?");
-    const setCur = this.db.prepare(`insert into audit_cursor(ata, last_sig, updated_at) values (?, ?, ?)
-      on conflict(ata) do update set last_sig = excluded.last_sig, updated_at = excluded.updated_at`);
-    for (const k of KOLS) {
+    for (const k of this.activeKols()) {
       if (known.has(k.id)) continue;
       const key = `${k.wallet}:${m.id}`;
       let ata = this.ataCache.get(key);
       if (!ata) { ata = associatedTokenAddress(k.wallet, m.id, m.token_program); this.ataCache.set(key, ata); }
       try {
-        const cur = getCur.get(ata) as { last_sig: string | null } | undefined;
-        const sigs = await this.sigsSince(ata, cur?.last_sig ?? undefined, m.opened_at, 3);
+        const sigs = await this.sigsSince(ata, q.getAuditCursor(this.db, ata) ?? undefined, m.opened_at, 3);
         st.newSigs += sigs.length;
         let newest: string | null = null;
         for (const sg of sigs) {
@@ -261,7 +253,7 @@ export class Watcher {
           this.remember(sg.signature);
           this.record(st, t, k.wallet, sg, mints);
         }
-        if (newest) setCur.run(ata, newest, Date.now());
+        if (newest) q.setAuditCursor(this.db, ata, newest);
       } catch (e) {
         st.errors.push(`audit ${k.handle}/${m.symbol}: ${(e as Error).message}`);
         return 0;
