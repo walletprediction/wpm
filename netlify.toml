@@ -1,0 +1,40 @@
+# Static frontend on Netlify, API and watcher on an always-on server (see README, "Deploy").
+# Replace API_HOST with the server's public https address before the first deploy.
+
+[build]
+  command = "node scripts/build-web.ts"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://API_HOST/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/img/*"
+  to = "https://API_HOST/img/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/config.js"
+  to = "https://API_HOST/config.js"
+  status = 200
+  force = true
+
+# hash routes live in index.html; anything else falls back to the app shell
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"

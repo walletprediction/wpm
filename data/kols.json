@@ -1,0 +1,277 @@
+{
+  "note": "One main wallet per KOL. pump lane = pump.fun profile wallet. fomo lane = FOMO account wallet. A market settles on the first buy from any wallet in this list.",
+  "kols": [
+    {
+      "id": "cupseyy",
+      "name": "Cupsey",
+      "handle": "Cupseyy",
+      "lane": "pump",
+      "wallet": "6DQAGJT7VZPVBsuG4kn3AvpyHCEi7B2RFFvMZdbqQqqP",
+      "pfp": "pfps/Cupseyy.jpg"
+    },
+    {
+      "id": "cented7",
+      "name": "Cented",
+      "handle": "Cented7",
+      "lane": "pump",
+      "wallet": "CyaE1VxvBrahnPWkqm5VsdCvyS2QmNht2UFrKJHga54o",
+      "pfp": "pfps/Cented7.jpg"
+    },
+    {
+      "id": "chairman_dn",
+      "name": "Chairman",
+      "handle": "Chairman_DN",
+      "lane": "pump",
+      "wallet": "Be24Gbf5KisDk1LcWWZsBn8dvB816By7YzYF5zWZnRR6",
+      "pfp": "pfps/Chairman_DN.jpg"
+    },
+    {
+      "id": "proofofely",
+      "name": "Ely",
+      "handle": "ProofOfEly",
+      "lane": "pump",
+      "wallet": "CE44oKS3wpUerx8afyeii56u5oQjBLZknzm4Q2CYHUz9",
+      "pfp": "pfps/ProofOfEly.jpg"
+    },
+    {
+      "id": "slingoorio",
+      "name": "slingoor",
+      "handle": "slingoorio",
+      "lane": "pump",
+      "wallet": "5YRgrP3mjGzrzirYYN5HAQH19cTYREYwGxW6XRJQUzij",
+      "pfp": "pfps/slingoorio.jpg"
+    },
+    {
+      "id": "hdegroott",
+      "name": "Hugo",
+      "handle": "hdegroott",
+      "lane": "pump",
+      "wallet": "4y2T1ghykCTq4EddoXjptZamk4qAsqcZw6eKxS8jdvE1",
+      "pfp": "pfps/hdegroott.jpg"
+    },
+    {
+      "id": "memeretire",
+      "name": "Meme Detective",
+      "handle": "MemeRetire",
+      "lane": "pump",
+      "wallet": "6qudAN2kV8mtCcYJxb5QQ6Vr15itdHHdeVbYm99NKMhy",
+      "pfp": "pfps/MemeRetire.jpg"
+    },
+    {
+      "id": "frankdegods",
+      "name": "Frank",
+      "handle": "frankdegods",
+      "lane": "fomo",
+      "wallet": "A5SEXYJY4jTEi6sjMLfZs5KAP8SVFvLDPDV67GgSSZSk",
+      "pfp": "pfps/frankdegods.jpg"
+    },
+    {
+      "id": "orangie",
+      "name": "Orangie",
+      "handle": "orangie",
+      "lane": "fomo",
+      "wallet": "4jf24uqj5tAtmXaHCiA1nbYH2RcF21RMdAv1BJdRv3V7",
+      "pfp": "pfps/orangie.jpg"
+    },
+    {
+      "id": "rowdycrypto",
+      "name": "Rowdy",
+      "handle": "RowdyCrypto",
+      "lane": "fomo",
+      "wallet": "6Y3j1cMgTtUpWSyvhA3fa79EZz91JiZd8YG7QDj9VDYA",
+      "pfp": "pfps/RowdyCrypto.jpg"
+    },
+    {
+      "id": "remusofmars",
+      "name": "Remus",
+      "handle": "remusofmars",
+      "lane": "fomo",
+      "wallet": "4WhFtDKcJGLoLAYbQm7iByw5h2sNQTTZF99v4y21T28L",
+      "pfp": "pfps/remusofmars.jpg"
+    },
+    {
+      "id": "ether_monk",
+      "name": "Ethermonk",
+      "handle": "ether_monk",
+      "lane": "fomo",
+      "wallet": "Gt6MM3JA2HeJRU7x6tp5yUBVZrTFeMscs6S5gg8BpRqd",
+      "pfp": "pfps/ether_monk.jpg"
+    },
+    {
+      "id": "jotagezin",
+      "name": "jg",
+      "handle": "jotagezin",
+      "lane": "fomo",
+      "wallet": "BSM7obo97xfVUPSPEuU6kURoPvTYUNVspQSKJm5jpPUq",
+      "pfp": "pfps/jotagezin.jpg"
+    },
+    {
+      "id": "changefomo",
+      "name": "change",
+      "handle": "changefomo",
+      "lane": "fomo",
+      "wallet": "5ECuREzbvnxfrmo9cnvrcfKLgMJ7zd2ZP1C3XbPKbHhd",
+      "pfp": "pfps/changefomo.jpg"
+    },
+    {
+      "id": "dior100x",
+      "name": "Dior",
+      "handle": "Dior100x",
+      "lane": "pump",
+      "wallet": "87rRdssFiTJKY4MGARa4G5vQ31hmR7MxSmhzeaJ5AAxJ",
+      "pfp": "pfps/Dior100x.jpg"
+    },
+    {
+      "id": "marcellxmarcell",
+      "name": "Marcell",
+      "handle": "MarcellxMarcell",
+      "lane": "pump",
+      "wallet": "6vbrTLsWy76TxDQAUKLqZrPohQuq6EVaJgfGzR82paFa",
+      "pfp": "pfps/MarcellxMarcell.jpg"
+    },
+    {
+      "id": "flippingprofits",
+      "name": "profit",
+      "handle": "FlippingProfits",
+      "lane": "pump",
+      "wallet": "DdM1tyCdoEyoxYYmGMjdf5rRPcpmj3UzZTpE7ScuTf7d",
+      "pfp": "pfps/FlippingProfits.jpg"
+    },
+    {
+      "id": "ga__ke",
+      "name": "gake",
+      "handle": "Ga__ke",
+      "lane": "pump",
+      "wallet": "C5FuhpiezHH6b1bR7eSF5fT4dNsEMzwNcEVvpKggXJq1",
+      "pfp": "pfps/Ga__ke.jpg"
+    },
+    {
+      "id": "anglio",
+      "name": "Anglio",
+      "handle": "anglio",
+      "lane": "pump",
+      "wallet": "2ksQ77e9e5SS6VA6poanRGWfkU3R4R5wZnptbJHb2nx9",
+      "pfp": "pfps/anglio.jpg"
+    },
+    {
+      "id": "cookerflips",
+      "name": "Cooker",
+      "handle": "CookerFlips",
+      "lane": "pump",
+      "wallet": "8deJ9xeUvXSJwicYptA9mHsU2rN2pDx37KWzkDkEXhU6",
+      "pfp": "pfps/CookerFlips.jpg"
+    },
+    {
+      "id": "0xethan",
+      "name": "Ethan",
+      "handle": "0xEthan",
+      "lane": "pump",
+      "wallet": "6yVb4pxNwDfr6rovwNnBg3SyKSvDcHGD4WdFPN1JJBqm",
+      "pfp": "pfps/0xEthan.jpg"
+    },
+    {
+      "id": "tyler_did_it",
+      "name": "TylerD",
+      "handle": "Tyler_Did_It",
+      "lane": "pump",
+      "wallet": "23LAQiqYP77uDchq5k4W2SPUuZ7f1du9rt7KGUkXa36V",
+      "pfp": "pfps/Tyler_Did_It.jpg"
+    },
+    {
+      "id": "poe_real69",
+      "name": "POE",
+      "handle": "poe_real69",
+      "lane": "pump",
+      "wallet": "7YndBV5gp3VvAiBbSfv8M7CoyMhFsiKeGYWkwee49fTg",
+      "pfp": "pfps/poe_real69.jpg"
+    },
+    {
+      "id": "ferreweb3",
+      "name": "Ferre",
+      "handle": "FerreWeb3",
+      "lane": "pump",
+      "wallet": "BSzpGGB3AMwtW126RT3Z27STSBrVjKV5A96H4BsUKdtD",
+      "pfp": "pfps/FerreWeb3.jpg"
+    },
+    {
+      "id": "theunipcs",
+      "name": "Unipcs",
+      "handle": "theunipcs",
+      "lane": "fomo",
+      "wallet": "FJDy9FDRy6bwGEUKuAC98bUtN8MkpE2pT7Dj7HE3Z7Q1",
+      "pfp": "pfps/theunipcs.jpg"
+    },
+    {
+      "id": "_tjrtrades",
+      "name": "TJR",
+      "handle": "_TJRTrades",
+      "lane": "fomo",
+      "wallet": "9pqU4RsjnPLAMSg4yv4SvDg6NZy6qoAsFFQ3K84DBoqZ",
+      "pfp": "pfps/_TJRTrades.jpg"
+    },
+    {
+      "id": "metaversejoji",
+      "name": "joji",
+      "handle": "metaversejoji",
+      "lane": "fomo",
+      "wallet": "7UZzPVuEtnKK2NjzkuHbRUTGfLAEE9Hyg259G6H5deMv",
+      "pfp": "pfps/metaversejoji.jpg"
+    },
+    {
+      "id": "runecrypto_",
+      "name": "Rune",
+      "handle": "RuneCrypto_",
+      "lane": "fomo",
+      "wallet": "HWB3MMDgqwuykPLBwFitgAgpBHRf8Qr9xvsAHSNiypd8",
+      "pfp": "pfps/RuneCrypto_.jpg"
+    },
+    {
+      "id": "mrpunkdoteth",
+      "name": "Mrpunk",
+      "handle": "mrpunkdoteth",
+      "lane": "fomo",
+      "wallet": "9b2eiyg5wWJJ9CTW32ThWfqSFR266vHvPxQr4yCPFsBt",
+      "pfp": "pfps/mrpunkdoteth.jpg"
+    },
+    {
+      "id": "rasmr_eth",
+      "name": "rasmr",
+      "handle": "rasmr_eth",
+      "lane": "fomo",
+      "wallet": "6F7GEcDQQRBygxJy9KumtPTC58CRMq5ThT2iFibeRrPs",
+      "pfp": "pfps/rasmr_eth.jpg"
+    },
+    {
+      "id": "resellcalendar",
+      "name": "RC",
+      "handle": "ResellCalendar",
+      "lane": "fomo",
+      "wallet": "7TAMgUTRR2J8iUpPVuevFRFq8oX1kmhKTx4Y4BUNF9Eb",
+      "pfp": "pfps/ResellCalendar.jpg"
+    },
+    {
+      "id": "andy8052",
+      "name": "andy",
+      "handle": "andy8052",
+      "lane": "fomo",
+      "wallet": "7TxsYb6zc8DrFb9rQCUfdbKLC8HpmJhWzwvK4NpgDMzF",
+      "pfp": "pfps/andy8052.jpg"
+    },
+    {
+      "id": "insentos",
+      "name": "insentos",
+      "handle": "insentos",
+      "lane": "fomo",
+      "wallet": "HhmfcvHRXLzh7FCHdpc2zN9yVV6ZWGWM3XHYM1HDjHDK",
+      "pfp": "pfps/insentos.jpg"
+    },
+    {
+      "id": "hotlneblng_",
+      "name": "hotlneblng",
+      "handle": "hotlneblng_",
+      "lane": "fomo",
+      "wallet": "61urmYCKco3dTAcp4dhgbmY6ZXyAdUB9X3FintHFc3Sr",
+      "pfp": "pfps/hotlneblng_.jpg"
+    }
+  ]
+}

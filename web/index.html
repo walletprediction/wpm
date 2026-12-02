@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>%NAME% | bet on which wallet buys first</title>
+<meta name="description" content="%TAGLINE% Pick the KOL wallet that makes the first buy of a freshly graduated Solana coin. %PAYLINE%">
+<meta name="theme-color" content="#050B1F">
+<link rel="canonical" href="https://%DOMAIN%/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="%NAME%">
+<meta property="og:title" content="%NAME%">
+<meta property="og:description" content="%TAGLINE%">
+<meta property="og:url" content="https://%DOMAIN%/">
+<meta property="og:image" content="https://%DOMAIN%/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@%X_HANDLE%">
+<meta name="twitter:title" content="%NAME%">
+<meta name="twitter:description" content="%TAGLINE%">
+<meta name="twitter:image" content="https://%DOMAIN%/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/GeneralSans-Medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/CabinetGrotesk-Extrabold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body data-view="list">
+
+<div class="app">
+  <header class="nav">
+    <div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a>
+    <div class="bname">Wallet Prediction Market</div></div>
+    <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search graduated coins" autocomplete="off" spellcheck="false" aria-label="Search graduated coins"></label>
+    <div class="nav-right">
+      <div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span></span></div>
+      <button class="cn" type="button" data-connect>Connect wallet</button>
+    </div>
+  </header>
+
+  <div class="mtop mtop-list"><div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a></div><div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span></span></div><button class="cn" type="button" data-connect data-mobile-connect>Connect</button></div>
+  <div class="mtop mtop-market">
+    <button class="back" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Coins</button>
+    <div class="tkr" id="m-tkr"></div>
+  </div>
+
+  <main class="pane-list">
+    <section class="hero">
+      <div>
+        <div class="nm">WPM, Wallet Prediction Market</div>
+        <h1 class="display">%TAGLINE%</h1>
+      </div>
+      <div id="hero-side"></div>
+    </section>
+
+    <div class="list-head">
+      <h1 class="display">Graduated coins</h1>
+      <p class="explainer">Only graduated coins. First buy wins.</p>
+    </div>
+    <div class="sorts" id="sorts"><button class="on" data-sort="hot">Hot</button><button data-sort="new">New</button><button data-sort="closing">Closing soon</button></div>
+    <div class="sorts-line"></div>
+    <div class="grid" id="grid"></div>
+
+    <section class="about" id="how">
+      <div class="col">
+        <h2 class="display">How it works</h2>
+        <p><b>A coin graduates.</b> When a launchpad coin fills its bonding curve and moves to a real pool, it gets a market here a minute or two later.</p>
+        <p><b>You pick a wallet.</b> Each market lists the main wallets of <span id="kol-count">34</span> KOLs. Put $WPM on the one you think buys that coin first.</p>
+        <p><b>The chain decides.</b> We watch every listed wallet. The first one to buy the coin after the market opens settles it, and the buy is linked on Solscan.</p>
+        <p><b>Winners split the pot.</b> %PAYLINE% Your share of the losing side follows your share of the winning side.</p>
+      </div>
+      <div class="col">
+        <h2 class="display">Rules</h2>
+        <p><b>Only graduated coins.</b> No bonding curve coins, no presales.</p>
+        <p><b>Only the listed wallets count.</b> A buy means the wallet paid SOL, USDC or USDT and its balance of the coin went up. Transfers and airdrops in do not count.</p>
+        <p><b>First buy is by block.</b> The earlier slot wins. In the same slot, the earlier transaction in the block wins.</p>
+        <p><b>Late bets are refunded.</b> A bet placed after the winning buy landed on chain gets its stake back.</p>
+        <p><b>No buy, no loss.</b> If no listed wallet buys within <span data-window>24</span> hours, or nobody picked the winner, every stake is refunded.</p>
+        <p><b><span data-fee>2</span>% fee on winnings.</b> Only on the part you win, never on your stake. Most of it funds the team, and part goes to $WPM buybacks, a winners pot and marketing.</p>
+      </div>
+    </section>
+  </main>
+
+  <main class="pane-market">
+    <a class="crumb" href="#/" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Graduated coins</a>
+    <div class="mdesk">
+      <div class="market-main">
+        <section class="mhead">
+          <div class="mhead-top">
+            <img class="ck" id="m-ck" alt="">
+            <div class="mh-text">
+              <div class="gradtext" id="m-gt"></div>
+              <div class="gradsub" id="m-gs"></div>
+              <h1 class="display desk-q" id="m-q"></h1>
+            </div>
+          </div>
+          <h1 class="display mob-q" id="m-q2"></h1>
+          <div class="meta" id="m-meta"></div>
+        </section>
+        <div id="m-status"></div>
+
+        <section class="chart hl">
+          <div class="chart-top">
+            <div class="legend" id="legend"></div>
+            <div class="range" id="range"><button>1H</button><button class="on">6H</button><button>1D</button><button>All</button></div>
+          </div>
+          <div class="plot" id="plot"></div>
+        </section>
+
+        <section class="block mouts">
+          <h2 class="display">Which wallet buys first</h2>
+          <div class="outs hl" id="outs"></div>
+        </section>
+
+        <section class="block mrules">
+          <h2 class="display">Rules</h2>
+          <div class="rules hl" id="rules"></div>
+        </section>
+
+        <section class="block mact">
+          <h2 class="display">Activity</h2>
+          <div class="acts" id="acts"></div>
+        </section>
+      </div>
+
+      <aside class="aside">
+        <div class="bet" id="bet">
+          <div class="bet-sel" id="bet-sel"></div>
+          <div class="amt"><span class="k">Amount</span><span class="f"><input id="amt" inputmode="numeric" value="250" aria-label="Amount"><span class="u">$WPM</span></span></div>
+          <div class="quick" id="quick"><button data-a="50">50</button><button data-a="100">100</button><button data-a="250" class="on">250</button><button data-a="500">500</button></div>
+          <div class="info">
+            <div><span>Odds</span><b id="i-odds"></b></div>
+            <div><span>Fee on winnings</span><b><span data-fee>2</span>%</b></div>
+            <div class="tw"><span>To win</span><b id="i-win"></b></div>
+          </div>
+          <button class="cta" id="cta"><span class="c1" id="c1"></span><span class="c2" id="c2"></span></button>
+          <p class="fine">%PAYLINE%</p>
+          <p class="fine demo" data-demo hidden>Demo $WPM until the token is live. Every wallet starts with <span data-demo-start>1,000</span>.</p>
+        </div>
+      </aside>
+
+      <section class="won-card" id="won"></section>
+    </div>
+  </main>
+
+  <main class="pane-bets">
+    <div class="bets-head">
+      <h1 class="display">My bets</h1>
+      <p id="bets-sub">Connect your wallet to see your bets.</p>
+    </div>
+    <div class="blist" id="blist" hidden></div>
+  </main>
+
+  <footer class="foot">
+    <div class="lockup"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span>%DOMAIN%</span></div>
+    <nav>
+      <a href="%X_URL%" rel="noopener" target="_blank">@%X_HANDLE%</a>
+      <a href="%GITHUB_URL%" rel="noopener" target="_blank">GitHub</a>
+      <a href="#how">How it works</a>
+    </nav>
+    <p class="legal">$WPM is a meme coin and these markets are a game. Nothing here is financial advice and nothing is guaranteed. Only bet what you are fine losing.</p>
+  </footer>
+
+  <nav class="tabs">
+    <a class="tab on" href="#/" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>Markets</a>
+    <a class="tab" href="#/bets" data-tab="bets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v14H5z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>My bets</a>
+    <button class="tab" type="button" data-tab="profile" data-profile><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.7 3.9-5.5 7.5-5.5s6.6 1.8 7.5 5.5"/></svg>Profile</button>
+  </nav>
+</div>
+
+<script src="/config.js"></script>
+<script src="/wallet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

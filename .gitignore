@@ -1,0 +1,8 @@
+node_modules/
+.env
+data/*.db
+data/*.db-*
+data/img-cache/
+dist/
+*.log
+data/shots-key.hex
