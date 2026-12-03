@@ -211,10 +211,8 @@
   var buysKey = null;
   function paintBuys(list) {
     var html = '<h2 class="display">Tracked buys</h2>' + buysHtml(list);
-    ["home-buys", "list-buys"].forEach(function (id) {
-      var el = $(id);
-      if (el) el.innerHTML = html;
-    });
+    var el = $("list-buys");
+    if (el) el.innerHTML = html;
   }
   async function loadBuys() {
     try {

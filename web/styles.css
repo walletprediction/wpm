@@ -748,8 +748,6 @@ a.trow-coin:hover { color: var(--accent-text); }
 .trow-tx:hover { color: var(--text); }
 .trow-tx:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-body[data-view="home"] aside.buys { display: block; }
-
 @media (min-width: 900px) {
   .list-tabs { display: none; }
   body[data-view="list"][data-list-pane="buys"] .list-main { display: block; }
@@ -761,9 +759,6 @@ body[data-view="home"] aside.buys { display: block; }
   .list-main .sorts,
   .list-main .grid { padding-left: 0; padding-right: 0; }
   .list-main .sorts-line { margin-left: 0; margin-right: 0; }
-  .home-lower { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 24px; align-items: start; padding: 8px var(--pad) 0; }
-  .home-main .rail { padding-left: 0; padding-right: 0; }
-  .home-main .wall { padding-top: 48px; }
   .buys { padding: 48px 14px 16px 0; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
   .buys h2 { font-size: 24px; padding-right: 0; }
 }
