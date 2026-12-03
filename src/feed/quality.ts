@@ -1,7 +1,9 @@
 /*
   Real-coin quality. Jupiter's pool `baseAsset.fees` is in SOL and is a proxy for
-  global fees paid (the same kind of signal Axiom surfaces). Coins with almost no
-  fees and a huge cap, or a chart that has already crashed, do not get a market.
+  global fees paid (the same kind of signal Axiom surfaces). A coin needs at least
+  minFeesSol of fees, and its fees/mcap ratio must also clear the floor when we
+  can compute it. Coins with almost no fees and a huge cap, or a chart that has
+  already crashed, do not get a market.
   Nothing here invents a figure: a missing field is unknown, not zero, except a
   present fees value of 0 which means no fees have been paid.
 */
@@ -68,12 +70,12 @@ export function qualityFail(q: Quality, solUsd: number | null, rules = config.fe
   if (q.liqChange1h != null && q.liqChange1h <= -rules.maxHourLiqDropPct) return "drain";
   const fees = q.feesSol;
   if (fees == null) return "fees";
-  if (fees >= rules.minFeesSol) return null;
-  if (fees >= rules.minFeesSolForRatio) {
-    const ratio = feesToMcap(fees, q.mcapUsd, solUsd);
-    if (ratio != null && ratio >= rules.minFeesToMcap) return null;
-  }
-  return "fees";
+  /* minFeesSol is a hard floor: a coin under it fails even if its fees/mcap ratio would pass. */
+  if (fees < rules.minFeesSol) return "fees";
+  /* the ratio is an extra requirement on top of the floor, when we have the numbers to check it. */
+  const ratio = feesToMcap(fees, q.mcapUsd, solUsd);
+  if (ratio != null && ratio < rules.minFeesToMcap) return "fees";
+  return null;
 }
 
 export function qualityReasonText(why: QualityFail): string {

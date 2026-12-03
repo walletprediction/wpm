@@ -64,7 +64,7 @@ export const config = {
     evictLiqRatio: num("FEED_EVICT_LIQ_RATIO", 1.5),
     /* real-coin quality. fees are Jupiter baseAsset.fees, in SOL, a proxy for global fees paid. */
     minFeesSol: num("FEED_MIN_FEES_SOL", 4),
-    /* alternative path for a smaller organic runner: fees/mcap (USD) at least this, and at least minFeesSolForRatio SOL of fees */
+    /* extra requirement on top of minFeesSol: fees/mcap (USD) at least this, when the ratio can be computed */
     minFeesToMcap: num("FEED_MIN_FEES_TO_MCAP", 0.005),
     minFeesSolForRatio: num("FEED_MIN_FEES_SOL_FOR_RATIO", 0.5),
     /* reject a chart down this far from its 6h or 24h high (percent) */
