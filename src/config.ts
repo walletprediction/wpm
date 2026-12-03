@@ -54,7 +54,7 @@ export const config = {
     /* a market stays only while live market cap is at least this, and only this long after graduation */
     minMcapUsd: num("FEED_MIN_MCAP_USD", 20000),
     maxKeepAgeMin: num("FEED_MAX_KEEP_AGE_MIN", 1440),
-    minLiquidityUsd: num("FEED_MIN_LIQ_USD", 10000),
+    minLiquidityUsd: num("FEED_MIN_LIQ_USD", 5000),
     // pools where market cap is a huge multiple of liquidity are almost always thin or wash traded
     maxMcapToLiq: num("FEED_MAX_MCAP_TO_LIQ", 50),
     maxOpenMarkets: num("FEED_MAX_OPEN", 12),

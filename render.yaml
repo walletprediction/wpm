@@ -34,7 +34,7 @@ services:
       - key: FEED_MAX_OPEN
         value: 12
       - key: FEED_MIN_LIQ_USD
-        value: 10000
+        value: 5000
       - key: FEED_MIN_MCAP_USD
         value: 20000
       - key: FEED_SKIP_SUS
