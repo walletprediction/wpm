@@ -33,7 +33,7 @@ import { getMeta, setMeta } from "../db.ts";
 import { KOLS, KOL_BY_WALLET } from "../kols.ts";
 import { Rpc, type SigInfo } from "./rpc.ts";
 import { bigEnough, detectBuys } from "./parse.ts";
-import { buyersOf, closeExpired, closeExpiredIds, closeIfOffFilters, currentRound, getMarket, openMarkets, recordBuyer, settleRound, type MarketRow, type Win } from "../markets/service.ts";
+import { buyersOf, closeExpired, closeExpiredIds, closeIfOffFilters, currentRound, getMarket, isWpmCoin, openMarkets, recordBuyer, settleRound, type MarketRow, type Win } from "../markets/service.ts";
 import { config } from "../config.ts";
 import type { Escrow } from "../escrow/index.ts";
 import { associatedTokenAddress, TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "../lib/pda.ts";
@@ -71,10 +71,11 @@ export class Watcher {
     if (this.done.size > 50000) this.done = new Set([...this.done].slice(-25000));
   }
 
-  private record(st: CycleStats, tx: unknown, wallet: string, s: SigInfo, mints: Map<string, MarketRow>) {
+  private record(st: CycleStats, tx: unknown, wallet: string, s: SigInfo, mints: Map<string, MarketRow>, since?: (m: MarketRow) => number) {
+    const cutoff = since ?? ((m) => m.opened_at);
     for (const b of detectBuys(tx, wallet)) {
       const m = mints.get(b.mint);
-      if (!m || b.blockTime < m.opened_at) continue;
+      if (!m || b.blockTime < cutoff(m)) continue;
       const added = q.insertSeenBuy(this.db, { signature: b.signature, wallet, mint: b.mint, slot: b.slot, txIndex: s.transactionIndex ?? 0, blockTime: b.blockTime, amount: b.amount.toString(), paidLamports: b.paidLamports.toString(), paidStable: b.paidStable.toString() });
       if (added) st.buysSeen++;
     }
@@ -260,6 +261,84 @@ export class Watcher {
       }
     }
     return horizon;
+  }
+
+  /*
+    Real listed-wallet buys of coins we already have as markets, from graduation (not only since we
+    opened the market). Live watching starts after the market row exists, and record() used to skip
+    anything before opened_at, so a buy that landed after graduation but before this instance opened
+    the market never reached the tracker. Settlement still uses the open-round window, so a pre-open
+    buy cannot win a round. Cursors make a later startup cheap. New markets are picked up the same
+    way the first time they are seen.
+  */
+  private feedCursorKey(ata: string) { return "feed_cursor:" + ata; }
+  private feedDoneKey(mint: string) { return "feed_backfilled:" + mint; }
+
+  recentFeedMarkets() {
+    const horizon = Date.now() - Math.max(config.feed.maxKeepAgeMin, 24 * 60) * 60_000;
+    const rows = this.db.prepare("select * from markets where graduated_at >= ? order by graduated_at desc limit 40").all(horizon) as MarketRow[];
+    return rows.filter((m) => !isWpmCoin(m.symbol, m.id));
+  }
+
+  private emptyStats(): CycleStats {
+    return { mode: this.mode, startedAt: Date.now(), ms: 0, wallets: this.activeKols().length, markets: 0, accountsChecked: 0, accountsChanged: 0, newSigs: 0, txFetched: 0, buysSeen: 0, settled: [], expired: 0, rpcCalls: this.rpc.calls, credits: this.rpc.credits, monthCredits: this.monthCredits(), slowed: false, audits: 0, throttled: this.rpc.throttled, safeSlot: 0, errors: [] };
+  }
+
+  private async scanFeed(st: CycleStats, markets: MarketRow[]) {
+    if (!markets.length) return;
+    const mints = new Map(markets.map((m) => [m.id, m]));
+    await this.ensureTokenPrograms(markets);
+    for (const m of markets) {
+      if (!m.token_program) { st.errors.push(`backfill ${m.symbol}: no token program`); continue; }
+      let failed = false;
+      for (const k of this.activeKols()) {
+        const key = `${k.wallet}:${m.id}`;
+        let ata = this.ataCache.get(key);
+        if (!ata) { ata = associatedTokenAddress(k.wallet, m.id, m.token_program); this.ataCache.set(key, ata); }
+        const until = getMeta<string>(this.db, this.feedCursorKey(ata)) ?? undefined;
+        try {
+          const sigs = await this.sigsSince(ata, until, m.graduated_at, 1);
+          st.newSigs += sigs.length;
+          let newest: string | null = null;
+          for (const sg of sigs) {
+            newest = sg.signature;
+            if (sg.err || (sg.blockTime ?? 0) * 1000 < m.graduated_at || this.done.has(sg.signature)) continue;
+            st.txFetched++;
+            const tx = await this.rpc.transaction(sg.signature);
+            this.remember(sg.signature);
+            this.record(st, tx, k.wallet, sg, mints, (row) => row.graduated_at);
+          }
+          if (newest) setMeta(this.db, this.feedCursorKey(ata), newest);
+        } catch (e) {
+          failed = true;
+          st.errors.push(`backfill ${k.handle}/${m.symbol}: ${(e as Error).message}`);
+        }
+      }
+      if (!failed) setMeta(this.db, this.feedDoneKey(m.id), Date.now());
+    }
+  }
+
+  async backfillFeed(): Promise<CycleStats> {
+    const st = this.emptyStats();
+    try {
+      st.monthCredits = this.monthCredits();
+      if (!this.opts.replay && st.monthCredits >= config.rpcCreditBudget * 0.85) {
+        st.slowed = true;
+        return st;
+      }
+      const markets = this.recentFeedMarkets().filter((m) => !getMeta(this.db, this.feedDoneKey(m.id)));
+      st.markets = markets.length;
+      await this.scanFeed(st, markets);
+    } finally {
+      st.ms = Date.now() - st.startedAt;
+      st.rpcCalls = this.rpc.calls - st.rpcCalls;
+      st.credits = this.rpc.credits - st.credits;
+      st.throttled = this.rpc.throttled - st.throttled;
+      st.monthCredits = this.monthCredits() + st.credits;
+      setMeta(this.db, this.monthKey(), st.monthCredits);
+      setMeta(this.db, "buys_backfill_last", { markets: st.markets, newSigs: st.newSigs, txFetched: st.txFetched, buysSeen: st.buysSeen, rpcCalls: st.rpcCalls, credits: st.credits, ms: st.ms, errors: st.errors.slice(0, 8), at: Date.now() });
+    }
+    return st;
   }
 
   private async settleLoop(marketId: string, st: CycleStats, mints: Map<string, MarketRow>) {

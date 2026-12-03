@@ -546,16 +546,18 @@ export function recentPaid(db: DB, limit = 3) {
 }
 
 /* real buys of market coins by listed wallets, newest first, straight from the watcher's own record.
-   The watcher only stores buys on coins we opened as markets, so they already passed the same
-   graduation, market cap, fee floor, liquidity and crash checks used to list Open Markets.
-   A coin that later fails those checks or closes stays in the feed; open is true only while
-   it is still on the Open Markets board, so the page can link to it. */
+   A coin is in the markets table only after it passed the same graduation, market cap, fee floor,
+   liquidity and crash checks used to list Open Markets. The feed includes a qualifying buy from
+   graduation onward, even if it landed before this instance opened the market; settlement still
+   uses the open-round window, so a pre-open buy cannot win a round. A coin that later fails those
+   checks or closes stays in the feed; open is true only while it is still on the Open Markets
+   board, so the page can link to it. */
 export function recentBuys(db: DB, limit = 30) {
   const cap = Math.max(1, Math.min(50, Math.floor(Number(limit) || 30)));
   const rows = db.prepare(`select s.wallet, s.signature, s.block_time t, s.paid_lamports, s.paid_stable,
       m.id mint, m.symbol, m.status, m.mcap_usd, m.liq_usd, m.graduated_at, m.quality_fail
     from seen_buys s join markets m on m.id = s.mint
-    where s.block_time >= m.opened_at and s.paid_lamports is not null and s.paid_stable is not null
+    where s.block_time >= m.graduated_at and s.paid_lamports is not null and s.paid_stable is not null
     order by s.block_time desc, s.slot desc, s.tx_index desc, s.signature desc
     limit ?`).all(cap * 8) as {
       wallet: string; signature: string; t: number; paid_lamports: string; paid_stable: string;

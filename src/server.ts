@@ -237,9 +237,22 @@ async function warmImages() {
 export function startLoops() {
   const rpc = new Rpc(config.rpcUrl, config.rpcRps);
   const watcher = new Watcher(db, rpc, escrow, config.watchMode);
+  const logBackfill = (s: Awaited<ReturnType<typeof watcher.backfillFeed>>, why: string) => {
+    if (s.slowed) { console.log(`[backfill] ${why} skipped, monthly rpc budget is tight`); return; }
+    if (s.markets || s.buysSeen || s.errors.length || why === "startup") {
+      console.log(`[backfill] ${why}: ${s.markets} markets, ${s.newSigs} sigs, ${s.txFetched} tx, ${s.buysSeen} buys, ${s.rpcCalls} rpc, ${s.ms} ms${s.errors.length ? ", errors: " + s.errors.slice(0, 3).join("; ") : ""}`);
+    }
+  };
   const feed = async () => {
-    try { const r = await ingestOnce(db, escrow); warmImages(); if (r.added.length || r.closed.length || r.error) console.log(`[feed] ${r.source} seen ${r.seen} eligible ${r.eligible} added ${r.added.length} closed ${r.closed.length}${r.error ? " err " + r.error : ""}`); }
-    catch (e) { console.error("[feed]", (e as Error).message); }
+    try {
+      const r = await ingestOnce(db, escrow);
+      warmImages();
+      if (r.added.length || r.closed.length || r.error) console.log(`[feed] ${r.source} seen ${r.seen} eligible ${r.eligible} added ${r.added.length} closed ${r.closed.length}${r.error ? " err " + r.error : ""}`);
+      if (config.runWatcher && r.added.length) {
+        try { logBackfill(await watcher.backfillFeed(), "new markets"); }
+        catch (e) { console.error("[backfill]", (e as Error).message); }
+      }
+    } catch (e) { console.error("[feed]", (e as Error).message); }
     setTimeout(feed, config.feedIntervalMs);
   };
   const watch = async () => {
@@ -251,7 +264,14 @@ export function startLoops() {
     setTimeout(watch, config.watcherIntervalMs);
   };
   if (config.runFeed) feed();
-  if (config.runWatcher) setTimeout(watch, 3000);
+  if (config.runWatcher) {
+    /* listen is already up, so /api/health stays 200 while we scan chain history, then the live watcher starts */
+    setTimeout(async () => {
+      try { logBackfill(await watcher.backfillFeed(), "startup"); }
+      catch (e) { console.error("[backfill]", (e as Error).message); }
+      watch();
+    }, 1000);
+  }
   if (config.wpmMint) {
     getWpmPriceUsd();
     setInterval(() => { getWpmPriceUsd(); }, 30_000);
