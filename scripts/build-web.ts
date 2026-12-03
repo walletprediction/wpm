@@ -73,8 +73,6 @@ const pub = {
   shareCapFloor: 500, minWalletAgeDays: 7, reviewAbove: 1500, minBuySol: 0.1, minBuyStable: 20,
   maxRounds: 8, minMcapUsd: 20000, maxKeepAgeHours: 24, wpmPriceUsd: null, wpmPriceAt: null,
 };
-if (!pub.xUrl) delete (pub as { xUrl?: string }).xUrl;
-if (!pub.xHandle) delete (pub as { xHandle?: string }).xHandle;
 /* the live config (mode, mint, price) comes from the API at page load so a flip never needs a frontend rebuild; the defaults above are the fallback */
 writeFileSync(join(OUT, "config.js"), `window.WPM_CONFIG = ${JSON.stringify(pub)};
 try { var x = new XMLHttpRequest(); x.open("GET", "/api/config", false); x.send(); if (x.status === 200) window.WPM_CONFIG = JSON.parse(x.responseText); } catch (e) {}

@@ -45,8 +45,6 @@ export function publicConfig() {
     minMcapUsd: config.feed.minMcapUsd, maxKeepAgeHours: Math.round(config.feed.maxKeepAgeMin / 60),
     wpmPriceUsd: cachedWpmPrice(), wpmPriceAt: cachedWpmPriceAt(),
   };
-  if (!pub.xUrl) delete pub.xUrl;
-  if (!pub.xHandle) delete pub.xHandle;
   return pub;
 }
 

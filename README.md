@@ -2,7 +2,7 @@
 
 **you think wallets run this market? bet on them.**
 
-[walletpredictionmarket.com](https://walletpredictionmarket.com) and [@WalletPredict](https://x.com/WalletPredict)
+[walletpredictionmarket.com](https://walletpredictionmarket.com)
 
 Every time a Solana launchpad coin graduates, WPM opens a market: who buys it next? The market runs in rounds. In each round you put $WPM on one of the listed KOL main wallets that has not bought the coin yet. When any listed wallet buys, read straight from the chain, the round settles and the transaction is linked on Solscan as proof. If you called that buy, you get paid. A new round opens right away without the wallets that already bought, so you can bet on who buys after that.
 

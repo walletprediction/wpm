@@ -599,12 +599,6 @@ body[data-view="home"] .aside { display: none; }
 .nav-link { font-weight: 600; font-size: 14px; color: var(--mute); padding: 0 10px; height: 40px; line-height: 40px; white-space: nowrap; transition: color .15s ease; }
 .nav-link:hover, .nav-link.on { color: var(--text); }
 
-.x-link { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--mute); flex: 0 0 auto; }
-.x-link svg { width: 15px; height: 15px; display: block; }
-.x-link:hover { color: var(--text); }
-.x-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.lockup a.x-link { display: flex; }
-.mtop .x-link { margin-right: auto; }
 .land { display: grid; grid-template-columns: 1fr; gap: 40px; padding: 32px var(--pad) 0; }
 .land h1 { font-size: 44px; line-height: 1.02; text-wrap: balance; }
 .land h1 em { font-style: normal; color: var(--accent-text); }

@@ -21,13 +21,13 @@ const num = (k: string, d: number) => {
 
 export type SiteConfig = {
   name: string; short: string; ticker: string; domain: string;
-  xHandle: string; xUrl: string; githubUrl: string; tagline: string; payLine: string;
+  githubUrl: string; tagline: string; payLine: string;
 };
 export const site: SiteConfig = JSON.parse(readFileSync(resolve(ROOT, "site.config.json"), "utf8"));
 
 /* fills the %SLOT% placeholders in web/*.html from site.config.json */
 export function renderTemplate(s: string) {
-  return s.replaceAll("%DOMAIN%", site.domain).replaceAll("%X_URL%", site.xUrl).replaceAll("%X_HANDLE%", site.xHandle)
+  return s.replaceAll("%DOMAIN%", site.domain)
     .replaceAll("%GITHUB_URL%", site.githubUrl).replaceAll("%NAME%", site.name).replaceAll("%TAGLINE%", site.tagline)
     .replaceAll("%PAYLINE%", site.payLine);
 }

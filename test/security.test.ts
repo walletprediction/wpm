@@ -74,7 +74,7 @@ test("cleanLabel and safeImageUrl", () => {
   assert.equal(cleanLabel("\uFF21\uFF22", 24), "AB", "full width letters are normalized");
   for (const ok of ["https://cdn.example.com/a.png", "https://dd.dexscreener.com/x.png"]) assert.ok(safeImageUrl(ok), ok);
   for (const bad of [
-    "http://cdn.example.com/a.png", "javascript:alert(1)", "data:image/svg+xml;base64,AAAA", "file:///etc/passwd", "ftp://x.com/a.png",
+    "http://cdn.example.com/a.png", "javascript:alert(1)", "data:image/svg+xml;base64,AAAA", "file:///etc/passwd", "ftp://evil.example.com/a.png",
     "https://localhost/a.png", "https://127.0.0.1/a.png", "https://169.254.169.254/latest/meta-data", "https://10.0.0.5/a.png", "https://[::1]/a.png",
     "https://user:pw@cdn.example.com/a.png", "https://cdn.example.com:8443/a.png", "https://printer.local/a.png", "https://metadata.internal/a.png",
     "https://" + "a".repeat(600) + ".com", "not a url", "",

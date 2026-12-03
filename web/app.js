@@ -81,7 +81,6 @@
 
   all("[data-fee]").forEach(function (el) { el.textContent = String(CFG.feePct); });
   all("[data-window]").forEach(function (el) { el.textContent = String(CFG.marketWindowHours); });
-  if (!CFG.xUrl) all(".x-link, a[href*='x.com/'], a[href*='twitter.com/']").forEach(function (el) { el.remove(); });
   all("[data-cfg]").forEach(function (el) { var v = CFG[el.getAttribute("data-cfg")]; if (v != null) el.textContent = Number(v).toLocaleString("en-US"); });
 
   /* ---------- account ---------- */

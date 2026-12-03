@@ -7,8 +7,7 @@
   "project_url": "https://github.com/walletprediction/wpm",
   "contacts": [
     "email:security@example.com",
-    "discord:MyProgram#1234",
-    "twitter:@MyProgram"
+    "discord:MyProgram#1234"
   ],
   "policy": "https://example.com/security-policy",
   "preferred_languages": [
