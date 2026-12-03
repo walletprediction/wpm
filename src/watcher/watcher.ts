@@ -34,6 +34,10 @@ import { KOLS, KOL_BY_WALLET } from "../kols.ts";
 import { Rpc, type SigInfo } from "./rpc.ts";
 import { bigEnough, detectBuys } from "./parse.ts";
 import { buyersOf, closeExpired, closeExpiredIds, closeIfOffFilters, currentRound, getMarket, isWpmCoin, openMarkets, recordBuyer, settleRound, type MarketRow, type Win } from "../markets/service.ts";
+import { fetchGraduated } from "../feed/graduated.ts";
+import { feedBuyEligible } from "../feed/criteria.ts";
+import { getSolUsd } from "../feed/quality.ts";
+import { safeImageUrl } from "../lib/text.ts";
 import { config } from "../config.ts";
 import type { Escrow } from "../escrow/index.ts";
 import { associatedTokenAddress, TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "../lib/pda.ts";
@@ -42,6 +46,14 @@ export type CycleStats = {
   mode: string; startedAt: number; ms: number; wallets: number; markets: number; accountsChecked: number; accountsChanged: number;
   newSigs: number; txFetched: number; buysSeen: number; settled: { market: string; round: number; kol: string; signature: string }[];
   expired: number; rpcCalls: number; credits: number; monthCredits: number; slowed: boolean; audits: number; throttled: number; safeSlot: number; errors: string[];
+};
+
+
+export type FeedCoin = {
+  id: string; symbol: string; name?: string; graduated_at: number; token_program?: string | null;
+  mcap_usd: number | null; liq_usd: number | null; fees_sol: number | null; image_url: string | null;
+  priceChange1h?: number | null; priceChange6h?: number | null; priceChange24h?: number | null; liqChange1h?: number | null;
+  sus?: boolean;
 };
 
 const MAX_TX_PER_WALLET = Number(process.env.WATCH_MAX_TX_PER_WALLET ?? 40);
@@ -264,12 +276,9 @@ export class Watcher {
   }
 
   /*
-    Real listed-wallet buys of coins we already have as markets, from graduation (not only since we
-    opened the market). Live watching starts after the market row exists, and record() used to skip
-    anything before opened_at, so a buy that landed after graduation but before this instance opened
-    the market never reached the tracker. Settlement still uses the open-round window, so a pre-open
-    buy cannot win a round. Cursors make a later startup cheap. New markets are picked up the same
-    way the first time they are seen.
+    Real listed-wallet buys, from graduation, of any coin that passes the same quality bars as
+    Open Markets, whether or not we opened a market for it. Settlement still uses the open-round
+    window, so a pre-open or off-board buy cannot win a round. Cursors make a later startup cheap.
   */
   private feedCursorKey(ata: string) { return "feed_cursor:" + ata; }
   private feedDoneKey(mint: string) { return "feed_backfilled:" + mint; }
@@ -280,45 +289,111 @@ export class Watcher {
     return rows.filter((m) => !isWpmCoin(m.symbol, m.id));
   }
 
+  /* a coin the feed may scan: either a market we already opened, or a graduated coin that currently passes criteria */
+  toFeedCoin(m: MarketRow): FeedCoin {
+    return {
+      id: m.id, symbol: m.symbol, graduated_at: m.graduated_at, token_program: m.token_program,
+      mcap_usd: m.mcap_usd, liq_usd: m.liq_usd, fees_sol: m.fees_sol ?? null,
+      image_url: m.image_url, name: m.name,
+      priceChange1h: m.price_change_1h ?? null, priceChange24h: m.price_change_24h ?? null, liqChange1h: m.liq_change_1h ?? null,
+    };
+  }
+
+  async graduatedFeedCoins(): Promise<FeedCoin[]> {
+    const { coins } = await fetchGraduated();
+    const solUsd = await getSolUsd();
+    const now = Date.now();
+    const out: FeedCoin[] = [];
+    for (const g of coins) {
+      if (feedBuyEligible({
+        mint: g.mint, symbol: g.symbol, graduatedAt: g.graduatedAt, mcapUsd: g.mcapUsd, liqUsd: g.liqUsd,
+        feesSol: g.feesSol ?? null, priceChange1h: g.priceChange1h, priceChange6h: g.priceChange6h,
+        priceChange24h: g.priceChange24h, liqChange1h: g.liqChange1h, sus: g.sus,
+      }, now, solUsd)) continue;
+      out.push({
+        id: g.mint, symbol: g.symbol, name: g.name, graduated_at: g.graduatedAt, token_program: getMeta<string>(this.db, "tp:" + g.mint),
+        mcap_usd: g.mcapUsd, liq_usd: g.liqUsd, fees_sol: g.feesSol ?? null, image_url: safeImageUrl(g.image),
+        priceChange1h: g.priceChange1h ?? null, priceChange6h: g.priceChange6h ?? null,
+        priceChange24h: g.priceChange24h ?? null, liqChange1h: g.liqChange1h ?? null, sus: g.sus,
+      });
+    }
+    out.sort((a, b) => b.graduated_at - a.graduated_at);
+    return out.slice(0, 40);
+  }
+
   private emptyStats(): CycleStats {
     return { mode: this.mode, startedAt: Date.now(), ms: 0, wallets: this.activeKols().length, markets: 0, accountsChecked: 0, accountsChanged: 0, newSigs: 0, txFetched: 0, buysSeen: 0, settled: [], expired: 0, rpcCalls: this.rpc.calls, credits: this.rpc.credits, monthCredits: this.monthCredits(), slowed: false, audits: 0, throttled: this.rpc.throttled, safeSlot: 0, errors: [] };
   }
 
-  private async scanFeed(st: CycleStats, markets: MarketRow[]) {
-    if (!markets.length) return;
-    const mints = new Map(markets.map((m) => [m.id, m]));
-    await this.ensureTokenPrograms(markets);
-    for (const m of markets) {
-      if (!m.token_program) { st.errors.push(`backfill ${m.symbol}: no token program`); continue; }
+  private async ensureFeedPrograms(coins: FeedCoin[]) {
+    for (const c of coins) {
+      if (c.token_program) continue;
+      c.token_program = getMarket(this.db, c.id)?.token_program ?? getMeta<string>(this.db, "tp:" + c.id) ?? null;
+    }
+    const need = coins.filter((c) => !c.token_program);
+    for (let i = 0; i < need.length; i += 100) {
+      const chunk = need.slice(i, i + 100);
+      const r = await this.rpc.multipleAccounts(chunk.map((c) => c.id));
+      r.value.forEach((acc, j) => {
+        const prog = acc?.owner === TOKEN_2022_PROGRAM ? TOKEN_2022_PROGRAM : TOKEN_PROGRAM;
+        if (!acc) return;
+        chunk[j].token_program = prog;
+        setMeta(this.db, "tp:" + chunk[j].id, prog);
+        if (getMarket(this.db, chunk[j].id)) q.setTokenProgram(this.db, chunk[j].id, prog);
+      });
+    }
+  }
+
+  private recordFeed(st: CycleStats, tx: unknown, wallet: string, s: SigInfo, coins: Map<string, FeedCoin>) {
+    const keep = config.feed.maxKeepAgeMin * 60_000;
+    for (const b of detectBuys(tx, wallet)) {
+      const c = coins.get(b.mint);
+      if (!c || b.blockTime < c.graduated_at || b.blockTime - c.graduated_at > keep) continue;
+      const added = q.insertSeenBuy(this.db, {
+        signature: b.signature, wallet, mint: b.mint, slot: b.slot, txIndex: s.transactionIndex ?? 0, blockTime: b.blockTime,
+        amount: b.amount.toString(), paidLamports: b.paidLamports.toString(), paidStable: b.paidStable.toString(),
+        symbol: c.symbol, imageUrl: c.image_url, mcapUsd: c.mcap_usd, liqUsd: c.liq_usd, feesSol: c.fees_sol,
+        graduatedAt: c.graduated_at, qualityOk: 1,
+      });
+      if (added) st.buysSeen++;
+    }
+  }
+
+  private async scanFeed(st: CycleStats, coins: FeedCoin[]) {
+    if (!coins.length) return;
+    const mints = new Map(coins.map((c) => [c.id, c]));
+    await this.ensureFeedPrograms(coins);
+    for (const c of coins) {
+      if (!c.token_program) { st.errors.push(`backfill ${c.symbol}: no token program`); continue; }
       let failed = false;
       for (const k of this.activeKols()) {
-        const key = `${k.wallet}:${m.id}`;
+        const key = `${k.wallet}:${c.id}`;
         let ata = this.ataCache.get(key);
-        if (!ata) { ata = associatedTokenAddress(k.wallet, m.id, m.token_program); this.ataCache.set(key, ata); }
+        if (!ata) { ata = associatedTokenAddress(k.wallet, c.id, c.token_program); this.ataCache.set(key, ata); }
         const until = getMeta<string>(this.db, this.feedCursorKey(ata)) ?? undefined;
         try {
-          const sigs = await this.sigsSince(ata, until, m.graduated_at, 1);
+          const sigs = await this.sigsSince(ata, until, c.graduated_at, 1);
           st.newSigs += sigs.length;
           let newest: string | null = null;
           for (const sg of sigs) {
             newest = sg.signature;
-            if (sg.err || (sg.blockTime ?? 0) * 1000 < m.graduated_at || this.done.has(sg.signature)) continue;
+            if (sg.err || (sg.blockTime ?? 0) * 1000 < c.graduated_at || this.done.has(sg.signature)) continue;
             st.txFetched++;
             const tx = await this.rpc.transaction(sg.signature);
             this.remember(sg.signature);
-            this.record(st, tx, k.wallet, sg, mints, (row) => row.graduated_at);
+            this.recordFeed(st, tx, k.wallet, sg, mints);
           }
           if (newest) setMeta(this.db, this.feedCursorKey(ata), newest);
         } catch (e) {
           failed = true;
-          st.errors.push(`backfill ${k.handle}/${m.symbol}: ${(e as Error).message}`);
+          st.errors.push(`backfill ${k.handle}/${c.symbol}: ${(e as Error).message}`);
         }
       }
-      if (!failed) setMeta(this.db, this.feedDoneKey(m.id), Date.now());
+      if (!failed) setMeta(this.db, this.feedDoneKey(c.id), Date.now());
     }
   }
 
-  async backfillFeed(): Promise<CycleStats> {
+  async backfillFeed(extra?: FeedCoin[]): Promise<CycleStats> {
     const st = this.emptyStats();
     try {
       st.monthCredits = this.monthCredits();
@@ -326,9 +401,17 @@ export class Watcher {
         st.slowed = true;
         return st;
       }
-      const markets = this.recentFeedMarkets().filter((m) => !getMeta(this.db, this.feedDoneKey(m.id)));
-      st.markets = markets.length;
-      await this.scanFeed(st, markets);
+      const byId = new Map<string, FeedCoin>();
+      for (const m of this.recentFeedMarkets()) byId.set(m.id, this.toFeedCoin(m));
+      try {
+        const more = extra ?? await this.graduatedFeedCoins();
+        for (const c of more) if (!byId.has(c.id)) byId.set(c.id, c);
+      } catch (e) {
+        st.errors.push("graduated list: " + (e as Error).message);
+      }
+      const pending = [...byId.values()].filter((c) => !getMeta(this.db, this.feedDoneKey(c.id)));
+      st.markets = pending.length;
+      await this.scanFeed(st, pending);
     } finally {
       st.ms = Date.now() - st.startedAt;
       st.rpcCalls = this.rpc.calls - st.rpcCalls;
@@ -340,6 +423,7 @@ export class Watcher {
     }
     return st;
   }
+
 
   private async settleLoop(marketId: string, st: CycleStats, mints: Map<string, MarketRow>) {
     let audited = 0; /* the slot an audit already proved this cycle, for this coin */

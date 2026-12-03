@@ -56,7 +56,7 @@
     return Math.round(h / 24) + " days ago";
   }
   function dur(s) { s = Math.max(0, Math.round(s)); if (s < 90) return s + (s === 1 ? " second" : " seconds"); var m = Math.round(s / 60); if (m < 90) return m + " minutes"; var h = Math.round(m / 60); if (h < 48) return h + " hours"; return Math.round(h / 24) + " days"; }
-  function agoShort(t) { var s = Math.max(1, Math.round((Date.now() - t) / 1000)); if (s < 60) return s + "s ago"; var m = Math.round(s / 60); if (m < 60) return m + "m ago"; var h = Math.round(m / 60); return h < 48 ? h + "h ago" : Math.round(h / 24) + "d ago"; }
+  function agoShort(t) { var s = Math.max(1, Math.round((Date.now() - t) / 1000)); if (s < 60) return s + "\u00a0ago"; var m = Math.round(s / 60); if (m < 60) return m + "\u00a0ago"; var h = Math.round(m / 60); return h < 48 ? h + "\u00a0ago" : Math.round(h / 24) + "\u00a0ago"; }
   function left(t) { var m = Math.max(0, Math.round((t - Date.now()) / 60000)); if (m < 60) return m + " min left"; var h = Math.floor(m / 60); return h + "h " + (m % 60) + "m left"; }
   function sym(s) { return "$" + esc(s); }
   function av(k, cls) { return '<img class="av ' + (cls || "") + '" src="/' + esc(k.pfp) + '" alt="' + esc(k.name) + '" loading="lazy">'; }
@@ -193,15 +193,18 @@
     if (!list.length) return '<p class="buys-empty">No tracked buys yet</p>';
     return '<ul class="buys-list">' + list.map(function (b) {
       var coinInner = '<img class="ck" src="' + esc(b.image) + '" alt="" width="20" height="20" loading="lazy">' + sym(b.symbol);
-      var coin = b.open
-        ? '<a class="trow-coin" href="#/market/' + esc(b.marketId) + '">' + coinInner + '</a>'
+      var href = b.open && b.marketId ? "#/market/" + b.marketId : (b.coinUrl || b.proof || "");
+      var ext = href && href.charAt(0) !== "#";
+      var coin = href
+        ? '<a class="trow-coin" href="' + esc(href) + '"' + (ext ? ' target="_blank" rel="noopener"' : "") + '>' + coinInner + '</a>'
         : '<span class="trow-coin">' + coinInner + '</span>';
       var tx = b.proof ? '<a class="trow-tx" href="' + esc(b.proof) + '" target="_blank" rel="noopener">Solscan</a>' : "";
       var cap = b.mcapUsd ? '<div class="trow-cap">' + usd(b.mcapUsd) + " market cap</div>" : "";
+      var ago = b.at ? '<span class="trow-ago">' + agoShort(b.at) + '</span>' : "";
       return '<li class="trow">' + av(b.kol) +
         '<div class="trow-who">' + esc(b.kol.name) + '</div>' +
         '<div class="trow-sz">' + esc(buysPaid(b)) + '</div>' +
-        '<div class="trow-meta">' + coin + (b.at ? " " + agoShort(b.at) : "") + '</div>' +
+        '<div class="trow-meta">' + coin + ago + '</div>' +
         '<div class="trow-side">' + cap + tx + '</div></li>';
     }).join("") + "</ul>";
   }

@@ -382,6 +382,17 @@ function m5Quality(db: DB) {
   addCol(db, "markets", "quality_at", "integer");
 }
 
+
+function m7BuySnapshot(db: DB) {
+  addCol(db, "seen_buys", "symbol", "text");
+  addCol(db, "seen_buys", "image_url", "text");
+  addCol(db, "seen_buys", "mcap_usd", "real");
+  addCol(db, "seen_buys", "liq_usd", "real");
+  addCol(db, "seen_buys", "fees_sol", "real");
+  addCol(db, "seen_buys", "graduated_at", "integer");
+  addCol(db, "seen_buys", "quality_ok", "integer");
+}
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: "baseline schema and rounds", up: m1Baseline },
   { version: 2, name: "settlement guards, ties, minimum buy size", up: m2Guards },
@@ -389,6 +400,7 @@ export const MIGRATIONS: Migration[] = [
   { version: 4, name: "wallet checks, blocks, payout holds", up: m4Gate },
   { version: 5, name: "real-coin quality fields", up: m5Quality },
   { version: 6, name: "drop wallets removed from the watch list", up: m6DropRemovedKols },
+  { version: 7, name: "tracked buy quality snapshot for off-board coins", up: m7BuySnapshot },
 ];
 export const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

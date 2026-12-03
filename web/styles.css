@@ -733,17 +733,18 @@ body[data-view="list"] .list-desk > .buys { padding-bottom: 120px; }
 .buys h2 { font-size: 28px; line-height: 1.1; }
 .buys-empty { margin-top: 16px; font-size: 16px; color: var(--mute); }
 .buys-list { margin-top: 8px; }
-.trow { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--edge); }
+.trow { display: grid; grid-template-columns: 40px minmax(0, 1fr) max-content; column-gap: 10px; row-gap: 2px; align-items: center; padding: 14px 0; border-top: 1px solid var(--edge); }
 .trow .av { width: 40px; height: 40px; grid-row: 1 / span 2; }
 .trow-who { font-weight: 600; font-size: 15px; color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trow-coin { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; font-size: 14px; color: var(--text); }
-.trow-coin .ck { width: 20px; height: 20px; }
+.trow-coin { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; font-size: 14px; color: var(--text); white-space: nowrap; overflow: hidden; }
+.trow-coin .ck { width: 20px; height: 20px; flex: 0 0 auto; }
 a.trow-coin:hover { color: var(--accent-text); }
-.trow-sz { font-weight: 600; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
-.trow-meta { grid-column: 2; font-size: 13px; color: var(--mute); }
-.trow-side { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
-.trow-cap { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
-.trow-tx { font-weight: 600; font-size: 13px; color: var(--accent-text); }
+.trow-sz { font-weight: 600; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 2px; }
+.trow-meta { grid-column: 2; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--mute); white-space: nowrap; }
+.trow-ago { flex: 0 0 auto; white-space: nowrap; }
+.trow-side { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; padding-right: 2px; }
+.trow-cap { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trow-tx { font-weight: 600; font-size: 13px; color: var(--accent-text); white-space: nowrap; }
 .trow-tx:hover { color: var(--text); }
 .trow-tx:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -754,17 +755,17 @@ body[data-view="home"] aside.buys { display: block; }
   body[data-view="list"][data-list-pane="buys"] .list-main { display: block; }
   body[data-view="list"]:not([data-list-pane="buys"]) .list-desk > .buys,
   body[data-view="list"] .list-desk > .buys { display: block; }
-  .list-desk { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 32px; padding: 0 var(--pad); align-items: start; }
+  .list-desk { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 24px; padding: 0 var(--pad); align-items: start; }
   .list-main .list-head,
   .list-main .feeds,
   .list-main .sorts,
   .list-main .grid { padding-left: 0; padding-right: 0; }
   .list-main .sorts-line { margin-left: 0; margin-right: 0; }
-  .home-lower { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 32px; align-items: start; padding: 8px var(--pad) 0; }
+  .home-lower { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 24px; align-items: start; padding: 8px var(--pad) 0; }
   .home-main .rail { padding-left: 0; padding-right: 0; }
   .home-main .wall { padding-top: 48px; }
-  .buys { padding: 48px 0 0; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow: auto; }
-  .buys h2 { font-size: 24px; }
+  .buys { padding: 48px 14px 16px 0; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
+  .buys h2 { font-size: 24px; padding-right: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

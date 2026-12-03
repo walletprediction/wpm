@@ -71,10 +71,17 @@ export const setKolActive = (db: DB, id: string, active: boolean) => { db.prepar
 
 /* ---------- chain data the watcher stores ---------- */
 
-export function insertSeenBuy(db: DB, b: { signature: string; wallet: string; mint: string; slot: number; txIndex: number; blockTime: number; amount: string; paidLamports: string; paidStable: string }) {
-  return db.prepare(`insert or ignore into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount, paid_lamports, paid_stable) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(b.signature, b.wallet, b.mint, b.slot, b.txIndex, b.blockTime, b.amount, b.paidLamports, b.paidStable).changes > 0;
+export function insertSeenBuy(db: DB, b: {
+  signature: string; wallet: string; mint: string; slot: number; txIndex: number; blockTime: number; amount: string; paidLamports: string; paidStable: string;
+  symbol?: string | null; imageUrl?: string | null; mcapUsd?: number | null; liqUsd?: number | null; feesSol?: number | null; graduatedAt?: number | null; qualityOk?: number | null;
+}) {
+  return db.prepare(`insert or ignore into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount, paid_lamports, paid_stable, symbol, image_url, mcap_usd, liq_usd, fees_sol, graduated_at, quality_ok)
+    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(b.signature, b.wallet, b.mint, b.slot, b.txIndex, b.blockTime, b.amount, b.paidLamports, b.paidStable,
+      b.symbol ?? null, b.imageUrl ?? null, b.mcapUsd ?? null, b.liqUsd ?? null, b.feesSol ?? null, b.graduatedAt ?? null, b.qualityOk ?? null).changes > 0;
 }
+export const coinFeedHint = (db: DB, mint: string) =>
+  db.prepare("select symbol, image_url from seen_buys where mint = ? and (symbol is not null or image_url is not null) order by block_time desc limit 1").get(mint) as { symbol: string | null; image_url: string | null } | undefined;
 export const seenBuysBetween = (db: DB, mint: string, fromMs: number, toMs: number, limit = 600) =>
   db.prepare("select * from seen_buys where mint = ? and block_time >= ? and block_time < ? order by slot, tx_index, signature limit ?").all(mint, fromMs, toMs, limit) as SeenBuy[];
 

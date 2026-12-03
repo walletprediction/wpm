@@ -1,7 +1,8 @@
 /*
-  The tracked buys feed is only real watcher rows of coins we opened as markets,
-  big enough, by a listed wallet. Coins that later fail quality stay in the feed,
-  but open is only true while they still belong on the Open Markets board.
+  The tracked buys feed is real watcher rows of qualifying coins, big enough, by a
+  listed wallet, whether or not we opened a market. Coins that later fail quality
+  stay in the feed, but open is only true while they still belong on the Open
+  Markets board.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +14,8 @@ import { DemoEscrow } from "../src/escrow/index.ts";
 import { Watcher } from "../src/watcher/watcher.ts";
 import { Rpc } from "../src/watcher/rpc.ts";
 import { associatedTokenAddress, TOKEN_PROGRAM } from "../src/lib/pda.ts";
+import { feedBuyEligible } from "../src/feed/criteria.ts";
+import type { FeedCoin } from "../src/watcher/watcher.ts";
 
 const HCAT = "EsSWyf6L2E45dmGMSY5ZUTShKjyd6hJ4hMy1fpWdnqah";
 const TWIN = "G5qsRcW6wXui5gj1SRYZ7JsTTzfb4pjCEVuFbsnDpump";
@@ -27,6 +30,12 @@ function dbWithMarkets() {
   assert.equal(createMarket(db, { mint: HCAT, symbol: "hCAT", name: "hCAT", graduatedAt: now - 180_000, openedAt: now - 60_000, source: "test", mcapUsd: 40_000, liqUsd: 12_000 }), true);
   assert.equal(createMarket(db, { mint: TWIN, symbol: "TWIN", name: "TWIN", graduatedAt: now - 170_000, openedAt: now - 50_000, source: "test", mcapUsd: 41_000, liqUsd: 15_000 }), true);
   return db;
+}
+
+
+function buySnap(db: ReturnType<typeof openDb>, opts: { sig: string; wallet: string; mint: string; t: number; symbol: string; mcap: number; liq: number; fees: number; graduatedAt: number; lamports?: string; qualityOk?: number }) {
+  db.prepare("insert into seen_buys(signature, wallet, mint, slot, tx_index, block_time, amount, paid_lamports, paid_stable, symbol, mcap_usd, liq_usd, fees_sol, graduated_at, quality_ok) values (?, ?, ?, 100, 0, ?, '1', ?, '0', ?, ?, ?, ?, ?, ?)")
+    .run(opts.sig, opts.wallet, opts.mint, opts.t, opts.lamports ?? "1000000000", opts.symbol, opts.mcap, opts.liq, opts.fees, opts.graduatedAt, opts.qualityOk ?? 1);
 }
 
 function buy(db: ReturnType<typeof openDb>, opts: { sig: string; wallet: string; mint: string; t: number; lamports?: string; stable?: string; slot?: number }) {
@@ -48,6 +57,7 @@ test("recentBuys lists real listed-wallet buys of market coins, with size, mcap,
   assert.equal(rows[0].paidUsdc, null);
   assert.equal(rows[0].mcapUsd, 40_000);
   assert.equal(rows[0].open, true);
+  assert.equal(rows[0].coinUrl, "https://dexscreener.com/solana/" + HCAT);
   assert.equal(rows[0].proof, "https://solscan.io/tx/cupseyHcatSig111111111111111111111111111111111111111111111111111111111111111");
   assert.equal(rows[1].kol.id, k2.id);
   assert.equal(rows[1].symbol, "TWIN");
@@ -145,7 +155,7 @@ test("backfillFeed stores a real parsed buy after graduation but before the mark
     async transaction(sig: string) { return sig === "preOpenBuySig" ? tx : tooEarly; },
   } as unknown as Rpc;
   const w = new Watcher(db, rpc, escrow, "hybrid");
-  const st = await w.backfillFeed();
+  const st = await w.backfillFeed([]);
   assert.equal(st.buysSeen, 1);
   const rows = recentBuys(db);
   assert.equal(rows.length, 1);
@@ -156,6 +166,81 @@ test("backfillFeed stores a real parsed buy after graduation but before the mark
   const cycle = await w.cycle();
   assert.equal(cycle.settled.length, 0, "a pre-open buy must not settle the open round");
   assert.equal(currentRound(db, mint)!.number, 1);
-  const again = await w.backfillFeed();
+  const again = await w.backfillFeed([]);
   assert.equal(again.markets, 0, "a finished scan is not repeated");
+});
+
+const snap = (over: Partial<Parameters<typeof feedBuyEligible>[0]> = {}) => ({
+  mint: JUNK, symbol: "SORATAN", graduatedAt: now - 2 * 3600_000,
+  mcapUsd: 80_000, liqUsd: 20_000, feesSol: 12, priceChange1h: -10, priceChange24h: -20, liqChange1h: -5, ...over,
+});
+
+test("feedBuyEligible lets a fresh high-fee coin through and rejects age, low cap, thin liq, the hard fee floor, and a crash", () => {
+  assert.equal(feedBuyEligible(snap(), now - 60_000, 100), null);
+  assert.equal(feedBuyEligible(snap({ graduatedAt: now - 30 * 3600_000 }), now - 60_000, 100), "age");
+  assert.equal(feedBuyEligible(snap({ mcapUsd: 19_999 }), now - 60_000, 100), "mcap");
+  assert.equal(feedBuyEligible(snap({ liqUsd: 4_999 }), now - 60_000, 100), "liq");
+  assert.equal(feedBuyEligible(snap({ feesSol: 3.99 }), now - 60_000, 100), "fees");
+  assert.equal(feedBuyEligible(snap({ feesSol: 0.04, mcapUsd: 1_200_000, liqUsd: 40_000, symbol: "OAI" }), now - 60_000, 100), "fees");
+  assert.equal(feedBuyEligible(snap({ priceChange1h: -50 }), now - 60_000, 100), "crash");
+  assert.equal(feedBuyEligible(snap({ symbol: "WPM" }), now - 60_000, 100), "wpm");
+});
+test("recentBuys includes a qualifying listed-wallet buy of a coin we never opened as a market, and does not link it as open", () => {
+  const db = dbWithMarkets();
+  const mint = "SoRaTanmint1111111111111111111111111111111".slice(0, 44);
+  /* pad to a plausible length is not required; this is only stored, not sent on chain */
+  buySnap(db, { sig: "cupseySora", wallet: k1.wallet, mint, t: now - 30_000, symbol: "Soratan", mcap: 90_000, liq: 22_000, fees: 15, graduatedAt: now - 3 * 3600_000, lamports: "4000000000" });
+  buySnap(db, { sig: "oaiFake", wallet: k1.wallet, mint: "oaiMint11111111111111111111111111111111111", t: now - 20_000, symbol: "OAI", mcap: 1_200_000, liq: 30_000, fees: 0.04, graduatedAt: now - 3600_000, qualityOk: 0 });
+  const rows = recentBuys(db);
+  const off = rows.filter((r) => r.symbol === "Soratan");
+  assert.equal(off.length, 1);
+  assert.equal(off[0].open, false);
+  assert.equal(off[0].paidSol, 4);
+  assert.equal(off[0].mcapUsd, 90_000);
+  assert.equal(off[0].coinUrl.startsWith("https://dexscreener.com/solana/"), true);
+  assert.equal(rows.some((r) => r.symbol === "OAI"), false, "a failed snapshot must not appear");
+});
+
+test("backfillFeed stores a real parsed buy of a qualifying coin that is not a market, and leaves settlement alone", async () => {
+  const fx = JSON.parse(readFileSync(new URL("./fixtures/real_buy_pumpswap.json", import.meta.url), "utf8"));
+  const mint = fx.mint as string;
+  const t = Date.now();
+  const graduatedAt = t - 3 * 60 * 60_000;
+  const buyAt = t - 2 * 60 * 60_000;
+  const db = openDb(":memory:");
+  const escrow = new DemoEscrow(db);
+  db.prepare("update markets set token_program = ? where id = ?").run(TOKEN_PROGRAM, mint); /* no-op, no market */
+  const ata = associatedTokenAddress(k1.wallet, mint, TOKEN_PROGRAM);
+  function swapTx(base: { tx: unknown; wallet: string }, wallet: string, sig: string, slot: number, timeMs: number) {
+    const tx = JSON.parse(JSON.stringify(base.tx).replaceAll(base.wallet, wallet));
+    tx.transaction.signatures[0] = sig; tx.slot = slot; tx.blockTime = Math.floor(timeMs / 1000);
+    tx.meta.preBalances[0] += 200_000_000;
+    return tx;
+  }
+  const tx = swapTx(fx, k1.wallet, "soraSig", 90, buyAt);
+  const rpc = {
+    calls: 0, credits: 0, throttled: 0,
+    async finalizedSlot() { return 500; },
+    async multipleAccounts(addrs: string[]) {
+      return { context: { slot: 500 }, value: addrs.map((a) => a === mint ? { owner: TOKEN_PROGRAM, data: {}, lamports: 1 } : null) };
+    },
+    async signatures(a: string) {
+      if (a !== ata) return [];
+      return [{ signature: "soraSig", slot: 90, blockTime: Math.floor(buyAt / 1000), err: null }];
+    },
+    async transaction() { return tx; },
+  } as unknown as Rpc;
+  const coin: FeedCoin = {
+    id: mint, symbol: "Soratan", graduated_at: graduatedAt, token_program: TOKEN_PROGRAM,
+    mcap_usd: 90_000, liq_usd: 22_000, fees_sol: 15, image_url: null,
+  };
+  const w = new Watcher(db, rpc, escrow, "hybrid");
+  const st = await w.backfillFeed([coin]);
+  assert.equal(st.buysSeen, 1);
+  const rows = recentBuys(db);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].symbol, "Soratan");
+  assert.equal(rows[0].open, false);
+  assert.equal(rows[0].coinUrl.includes(mint), true);
+  assert.equal(rows[0].proof.endsWith("soraSig"), true);
 });

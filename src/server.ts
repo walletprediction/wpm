@@ -14,7 +14,7 @@ import { ensureEligible } from "./gate/wallets.ts";
 import { setMeta } from "./db.ts";
 import { ingestOnce } from "./feed/ingest.ts";
 import { cachedWpmPrice, cachedWpmPriceAt, getWpmPriceUsd } from "./feed/price.ts";
-import { inactiveKolIds } from "./db/queries.ts";
+import { inactiveKolIds, coinFeedHint } from "./db/queries.ts";
 import { isSolanaAddress } from "./lib/base58.ts";
 import { safeImageUrl } from "./lib/text.ts";
 import { coinImage, cachedCoinImage } from "./lib/coinimg.ts";
@@ -102,13 +102,14 @@ const IMG_HEADERS = { ...SECURITY, "content-security-policy": "default-src 'none
 async function coinImageRes(res: ServerResponse, mint: string) {
   if (!isSolanaAddress(mint)) return send(res, 404, "not found");
   const m = getMarket(db, mint);
-  const img = await coinImage(mint, safeImageUrl(m?.image_url));
+  const hint = m ? null : coinFeedHint(db, mint);
+  const img = await coinImage(mint, safeImageUrl(m?.image_url ?? hint?.image_url));
   if (img) {
     res.writeHead(200, { "content-type": img.type, "cache-control": "public, max-age=86400", ...IMG_HEADERS });
     return res.end(img.buf);
   }
   /* last resort: the coin's first letter on a flat disc (the letter is escaped) */
-  const ch = (m?.symbol ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase().replace(/[<>&"']/g, "") || "?";
+  const ch = (m?.symbol ?? hint?.symbol ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase().replace(/[<>&"']/g, "") || "?";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#263056"/><text x="32" y="42" font-family="sans-serif" font-weight="700" font-size="28" fill="#B4C2FF" text-anchor="middle">${ch}</text></svg>`;
   res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "no-store", ...IMG_HEADERS });
   res.end(svg);

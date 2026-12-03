@@ -13,6 +13,7 @@
   only to that wallet.
 */
 import { saneCap } from "../feed/graduated.ts";
+import { dexUrl } from "../feed/criteria.ts";
 import { bigEnough } from "../watcher/parse.ts";
 import type { DB } from "../db.ts";
 import * as q from "../db/queries.ts";
@@ -545,32 +546,36 @@ export function recentPaid(db: DB, limit = 3) {
   return rows.map((r) => ({ marketId: r.id, round: r.number, symbol: r.symbol, kol: kolView(r.winner), paid: fromUnits(r.paid), proof: solscan(r.proof_sig) }));
 }
 
-/* real buys of market coins by listed wallets, newest first, straight from the watcher's own record.
-   A coin is in the markets table only after it passed the same graduation, market cap, fee floor,
-   liquidity and crash checks used to list Open Markets. The feed includes a qualifying buy from
-   graduation onward, even if it landed before this instance opened the market; settlement still
-   uses the open-round window, so a pre-open buy cannot win a round. A coin that later fails those
-   checks or closes stays in the feed; open is true only while it is still on the Open Markets
-   board, so the page can link to it. */
+/* real buys by listed wallets, newest first. A row is shown when the watcher stored a
+   quality snapshot that passed (fresh at the buy, market cap, liquidity, hard fee floor,
+   no crash) or, for older rows, when it is a buy of a coin we already have as a market.
+   The coin does not have to be on the Open Markets board. open is true only while a
+   market for it is still listed there, so the page can link to it; otherwise the page
+   links the coin to DexScreener. Settlement still uses the open-round window. */
 export function recentBuys(db: DB, limit = 30) {
   const cap = Math.max(1, Math.min(50, Math.floor(Number(limit) || 30)));
   const rows = db.prepare(`select s.wallet, s.signature, s.block_time t, s.paid_lamports, s.paid_stable,
-      m.id mint, m.symbol, m.status, m.mcap_usd, m.liq_usd, m.graduated_at, m.quality_fail
-    from seen_buys s join markets m on m.id = s.mint
-    where s.block_time >= m.graduated_at and s.paid_lamports is not null and s.paid_stable is not null
+      s.mint, s.quality_ok, s.symbol s_symbol, s.image_url, s.mcap_usd s_mcap, s.liq_usd s_liq, s.graduated_at s_grad,
+      m.id market_id, m.symbol m_symbol, m.status, m.mcap_usd, m.liq_usd, m.graduated_at, m.quality_fail
+    from seen_buys s left join markets m on m.id = s.mint
+    where s.paid_lamports is not null and s.paid_stable is not null
+      and (s.quality_ok = 1 or (s.quality_ok is null and m.id is not null and s.block_time >= m.graduated_at))
     order by s.block_time desc, s.slot desc, s.tx_index desc, s.signature desc
     limit ?`).all(cap * 8) as {
       wallet: string; signature: string; t: number; paid_lamports: string; paid_stable: string;
-      mint: string; symbol: string; status: string; mcap_usd: number | null; liq_usd: number | null;
-      graduated_at: number; quality_fail: string | null;
+      mint: string; quality_ok: number | null; s_symbol: string | null; image_url: string | null;
+      s_mcap: number | null; s_liq: number | null; s_grad: number | null;
+      market_id: string | null; m_symbol: string | null; status: string | null;
+      mcap_usd: number | null; liq_usd: number | null; graduated_at: number | null; quality_fail: string | null;
     }[];
   const out: {
     kol: ReturnType<typeof kolView>; symbol: string; marketId: string; image: string; at: number; proof: string;
-    paidSol: number | null; paidUsdc: number | null; mcapUsd: number | null; open: boolean;
+    paidSol: number | null; paidUsdc: number | null; mcapUsd: number | null; open: boolean; coinUrl: string;
   }[] = [];
   for (const r of rows) {
     if (out.length >= cap) break;
-    if (isWpmCoin(r.symbol, r.mint)) continue;
+    const symbol = r.s_symbol || r.m_symbol;
+    if (!symbol || isWpmCoin(symbol, r.mint)) continue;
     const k = KOLS.find((x) => x.wallet === r.wallet);
     if (!k) continue;
     let lamports = 0n, stable = 0n;
@@ -578,10 +583,12 @@ export function recentBuys(db: DB, limit = 30) {
     if (!bigEnough(lamports, stable)) continue;
     const paidSol = lamports > 0n ? Number(lamports) / 1e9 : null;
     const paidUsdc = stable > 0n ? Number(stable) / 1e6 : null;
-    const listed = r.status === "open" && !r.quality_fail && !offFilterReason({ graduated_at: r.graduated_at, mcap_usd: r.mcap_usd, liq_usd: r.liq_usd });
+    const mcap = r.s_mcap ?? r.mcap_usd;
+    const liq = r.s_liq ?? r.liq_usd;
+    const listed = !!r.market_id && r.status === "open" && !r.quality_fail && !offFilterReason({ graduated_at: r.graduated_at ?? r.s_grad ?? 0, mcap_usd: r.mcap_usd, liq_usd: r.liq_usd });
     out.push({
-      kol: kolView(k.id), symbol: r.symbol, marketId: r.mint, image: `/img/coin/${r.mint}`, at: r.t, proof: solscan(r.signature),
-      paidSol, paidUsdc, mcapUsd: saneCap(r.mcap_usd, r.liq_usd) ? r.mcap_usd : null, open: listed,
+      kol: kolView(k.id), symbol, marketId: r.mint, image: `/img/coin/${r.mint}`, at: r.t, proof: solscan(r.signature),
+      paidSol, paidUsdc, mcapUsd: saneCap(mcap, liq) ? mcap : null, open: listed, coinUrl: dexUrl(r.mint),
     });
   }
   return out;
