@@ -56,7 +56,7 @@
     return Math.round(h / 24) + " days ago";
   }
   function dur(s) { s = Math.max(0, Math.round(s)); if (s < 90) return s + (s === 1 ? " second" : " seconds"); var m = Math.round(s / 60); if (m < 90) return m + " minutes"; var h = Math.round(m / 60); if (h < 48) return h + " hours"; return Math.round(h / 24) + " days"; }
-  function agoShort(t) { var s = Math.max(1, Math.round((Date.now() - t) / 1000)); if (s < 60) return s + "\u00a0ago"; var m = Math.round(s / 60); if (m < 60) return m + "\u00a0ago"; var h = Math.round(m / 60); return h < 48 ? h + "\u00a0ago" : Math.round(h / 24) + "\u00a0ago"; }
+  function agoShort(t) { var s = Math.max(1, Math.round((Date.now() - t) / 1000)); if (s < 60) return s + "s\u00a0ago"; var m = Math.round(s / 60); if (m < 60) return m + "m\u00a0ago"; var h = Math.round(m / 60); return h < 48 ? h + "h\u00a0ago" : Math.round(h / 24) + "d\u00a0ago"; }
   function left(t) { var m = Math.max(0, Math.round((t - Date.now()) / 60000)); if (m < 60) return m + " min left"; var h = Math.floor(m / 60); return h + "h " + (m % 60) + "m left"; }
   function sym(s) { return "$" + esc(s); }
   function av(k, cls) { return '<img class="av ' + (cls || "") + '" src="/' + esc(k.pfp) + '" alt="' + esc(k.name) + '" loading="lazy">'; }
