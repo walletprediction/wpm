@@ -12,13 +12,13 @@
 
   Mode "wallet": walks every new signature of every listed wallet and parses all of them. Complete,
     also catches buys into non-standard token accounts, but costs one getTransaction per wallet
-    transaction (about 3,400 successful ones an hour across the 34 wallets, measured), far beyond a free plan.
+    transaction (about 3,400 successful ones an hour across the listed wallets, measured), far beyond a free plan.
 
   Mode "hybrid" (the default, fits the free Helius plan): the cheap token account pass above runs every cycle, and
     before a round settles or expires the watcher audits that coin completely: for every listed wallet that has not
     bought it, the signature history of its token account for the coin is read since the last audit (history survives
     a closed account), and every new transaction is parsed. That closes the buy and sell gap, because a round can
-    only settle after the audit has proven no earlier buy exists, and it costs about 34 credits per settled round.
+    only settle after the audit has proven no earlier buy exists, and it costs about one credit per listed wallet per settled round.
 
   Settling: every candidate buy is stored in seen_buys. The open round of a market settles on the earliest stored
   qualifying buy by a listed wallet that has not bought this coin yet, but only once every wallet has been read at a

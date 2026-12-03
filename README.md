@@ -102,12 +102,12 @@ GET  /api/kols, /api/paid, /api/config, /api/status
 
 ## How the watcher stays cheap
 
-Listed wallets receive thousands of spam transactions an hour. Measured on mainnet, the first 34 wallets produce about 3,400 successful transactions an hour, so reading every transaction (`WATCH_MODE=wallet`) costs 2.4 million Helius credits a month or more and does not fit the free plan (1 million credits a month, 10 requests a second, 1 credit per call of every method used here).
+Listed wallets receive thousands of spam transactions an hour. Measured on mainnet, the listed wallets produce about 3,400 successful transactions an hour, so reading every transaction (`WATCH_MODE=wallet`) costs 2.4 million Helius credits a month or more and does not fit the free plan (1 million credits a month, 10 requests a second, 1 credit per call of every method used here).
 
 The default is `WATCH_MODE=hybrid`:
 
 1. Every pass (30 seconds) derives each wallet's token account for every open coin and checks them all with `getMultipleAccounts` (100 per call), plus one `getSlot`. For 12 markets that is 5 credits a pass, about 432,000 a month. Only accounts that changed get their transactions read.
-2. Before a round settles or runs out its 24 hours, every wallet that is not yet in is audited: the signature history of its token account is read from a stored cursor. This finds a buy even when the token account was closed again within one pass, which plain `ata` mode would miss. An audit costs about 34 credits per settled round (around 20,000 a month). If an audit fails, the round does not settle that pass, and a round past its deadline is audited first so a missed buy settles instead of refunding.
+2. Before a round settles or runs out its 24 hours, every wallet that is not yet in is audited: the signature history of its token account is read from a stored cursor. This finds a buy even when the token account was closed again within one pass, which plain `ata` mode would miss. An audit costs about one credit per listed wallet per settled round (around 20,000 a month). If an audit fails, the round does not settle that pass, and a round past its deadline is audited first so a missed buy settles instead of refunding.
 3. A credit governor counts every attempt (including retries after 429) in the `rpc_credits_YYYY-MM` meta key. Past 85% of `RPC_CREDIT_BUDGET` the cheap pass only runs every 5 minutes; audits never slow down. Wallet checks for bettors (up to about 28 credits for a new wallet, cached for 7 days) count toward the same total.
 
 Expected total on the free plan: roughly 450,000 to 500,000 credits a month with 12 markets (24 markets would be about 780,000). `/api/status` shows `monthCredits` and `slowed`. The RPC URL is never printed or returned; the status shows only `configured`.

@@ -296,7 +296,7 @@ test("a fresh database is at the latest version with the kols table seeded from 
   const db = openDb(":memory:");
   assert.equal(schemaVersion(db), LATEST);
   assert.equal(q.listKols(db).length, KOLS.length);
-  assert.equal(q.listKols(db).length, 34);
+  assert.equal(q.listKols(db).length, 33);
   assert.ok(q.listKols(db).every((k) => k.active === 1));
   assert.equal(new Set(KOLS.map((k) => k.wallet)).size, KOLS.length, "no wallet is listed twice");
   const views = (db.prepare("select name from sqlite_master where type = 'view'").all() as { name: string }[]).map((v) => v.name).sort();

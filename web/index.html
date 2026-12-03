@@ -83,27 +83,36 @@
         </div>
       </aside>
     </section>
-    <div class="wall" id="wall" aria-label="Watched wallets"></div>
-    <section class="rail" id="rail" hidden>
-      <div class="rail-head"><h2 class="display">Open now</h2><a href="#/markets">All markets</a></div>
-      <div class="rail-row" id="rail-row"></div>
-    </section>
-    <section class="rail" id="land-buys" hidden>
-      <div class="rail-head"><h2 class="display">Wallet buys we caught</h2></div>
-      <div class="feed" id="land-buys-row"></div>
-    </section>
+    <div class="home-lower">
+      <div class="home-main">
+        <div class="wall" id="wall" aria-label="Watched wallets"></div>
+        <section class="rail" id="rail" hidden>
+          <div class="rail-head"><h2 class="display">Open now</h2><a href="#/markets">All markets</a></div>
+          <div class="rail-row" id="rail-row"></div>
+        </section>
+      </div>
+      <aside class="buys" id="home-buys" aria-label="Tracked buys"></aside>
+    </div>
   </main>
 
   <main class="pane-list">
-    <div class="list-head">
-      <h1 class="display">Open Markets</h1>
-      <p class="explainer">Only graduated coins. Bet on who buys next.</p>
+    <div class="list-tabs" id="list-tabs" role="tablist" aria-label="Open Markets or tracked buys">
+      <button type="button" role="tab" class="on" data-list-pane="markets" aria-selected="true">Markets</button>
+      <button type="button" role="tab" data-list-pane="buys" aria-selected="false">Tracked buys</button>
     </div>
-    <div class="feeds" id="feeds"></div>
-    <div class="sorts" id="sorts"><button class="on" data-sort="hot">Hot</button><button data-sort="new">New</button><button data-sort="closing">Closing soon</button></div>
-    <div class="sorts-line"></div>
-    <div class="grid" id="grid"></div>
-
+    <div class="list-desk">
+      <div class="list-main">
+        <div class="list-head">
+          <h1 class="display">Open Markets</h1>
+          <p class="explainer">Only graduated coins. Bet on who buys next.</p>
+        </div>
+        <div class="feeds" id="feeds"></div>
+        <div class="sorts" id="sorts"><button class="on" data-sort="hot">Hot</button><button data-sort="new">New</button><button data-sort="closing">Closing soon</button></div>
+        <div class="sorts-line"></div>
+        <div class="grid" id="grid"></div>
+      </div>
+      <aside class="buys" id="list-buys" aria-label="Tracked buys"></aside>
+    </div>
   </main>
 
   <main class="pane-rules">
@@ -114,7 +123,7 @@
       <div class="col">
         <h2 class="display">How it works</h2>
         <p><b>A coin graduates.</b> When a launchpad coin fills its bonding curve and moves to a real pool, it gets a market here a minute or two later.</p>
-        <p><b>You pick a wallet.</b> Each market lists the main wallets of <span id="kol-count">34</span> KOLs. Put $WPM on the one you think buys that coin next.</p>
+        <p><b>You pick a wallet.</b> Each market lists the main wallets of <span id="kol-count">33</span> KOLs. Put $WPM on the one you think buys that coin next.</p>
         <p><b>A buy settles the round.</b> We watch every listed wallet. When any of them buys the coin, the round settles and the buy is linked on Solscan.</p>
         <p><b>Then it goes again.</b> A new round opens on the same coin without the wallets that already bought, so you can bet on who buys after that.</p>
         <p><b>Winners split the pot.</b> %PAYLINE% Your share of the losing side follows your share of the winning side.</p>

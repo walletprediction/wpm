@@ -167,6 +167,7 @@
       fillBars();
     } catch (e) { st.markets = []; grid.innerHTML = '<div class="empty"><b>Markets open soon.</b>The board fills once the first fresh coin is live. This page updates on its own.</div>'; }
     loadFeeds();
+    loadBuys();
   }
   async function loadFeeds() {
     var host = $("feeds"), html = "";
@@ -175,15 +176,54 @@
       if (paid.length) html += '<div class="paid"><h3>Just settled</h3>' + paid.map(function (p) {
         return '<a class="pr" href="#/market/' + esc(p.marketId) + '">' + av(p.kol) + '<div class="tx"><b>' + esc(p.kol.name) + '</b> bought ' + sym(p.symbol) + ', round ' + p.round + '</div><div class="got">' + (p.paid > 0 ? money(p.paid, true) + " paid" : "settled") + '</div></a>';
       }).join("") + '</div>';
-      var buys = await api("/api/buys");
-      if (buys.length) html += buysHtml(buys, "Wallet buys we caught");
     } catch (e) { /* no feed until the API answers */ }
     host.innerHTML = html; host.hidden = !html;
   }
-  function buysHtml(buys, title) {
-    return '<div class="paid"><h3>' + title + '</h3>' + buys.map(function (b) {
-      return '<a class="pr" href="' + esc(b.proof) + '" target="_blank" rel="noopener">' + av(b.kol) + '<div class="tx"><b>' + esc(b.kol.name) + '</b> bought ' + sym(b.symbol) + '</div><div class="got">' + agoShort(b.at) + '</div></a>';
-    }).join("") + '</div>';
+  function trimAmt(n, d) {
+    var s = Number(n).toFixed(d);
+    if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, "");
+    return s;
+  }
+  function buysPaid(b) {
+    if (b.paidSol != null && b.paidSol > 0) return trimAmt(b.paidSol, b.paidSol >= 1 ? 2 : 3) + " SOL";
+    if (b.paidUsdc != null && b.paidUsdc > 0) return trimAmt(b.paidUsdc, 2) + " USDC";
+    return "";
+  }
+  function buysHtml(list) {
+    if (!list.length) return '<p class="buys-empty">No tracked buys yet</p>';
+    return '<ul class="buys-list">' + list.map(function (b) {
+      var coinInner = '<img class="ck" src="' + esc(b.image) + '" alt="" width="20" height="20" loading="lazy">' + sym(b.symbol);
+      var coin = b.open
+        ? '<a class="trow-coin" href="#/market/' + esc(b.marketId) + '">' + coinInner + '</a>'
+        : '<span class="trow-coin">' + coinInner + '</span>';
+      var tx = b.proof ? '<a class="trow-tx" href="' + esc(b.proof) + '" target="_blank" rel="noopener">Solscan</a>' : "";
+      var cap = b.mcapUsd ? '<div class="trow-cap">' + usd(b.mcapUsd) + " market cap</div>" : "";
+      return '<li class="trow">' + av(b.kol) +
+        '<div class="trow-who">' + esc(b.kol.name) + '</div>' +
+        '<div class="trow-sz">' + esc(buysPaid(b)) + '</div>' +
+        '<div class="trow-meta">' + coin + (b.at ? " " + agoShort(b.at) : "") + '</div>' +
+        '<div class="trow-side">' + cap + tx + '</div></li>';
+    }).join("") + "</ul>";
+  }
+  var buysKey = null;
+  function paintBuys(list) {
+    var html = '<h2 class="display">Tracked buys</h2>' + buysHtml(list);
+    ["home-buys", "list-buys"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.innerHTML = html;
+    });
+  }
+  async function loadBuys() {
+    try {
+      var b = await api("/api/buys?limit=30");
+      if (!Array.isArray(b)) return;
+      var key = JSON.stringify(b);
+      if (key === buysKey) return;
+      buysKey = key;
+      paintBuys(b);
+    } catch (e) {
+      if (!buysKey) paintBuys([]);
+    }
   }
 
   /* ---------- landing ---------- */
@@ -407,8 +447,7 @@
         return '<a class="rc" href="#/market/' + esc(m.id) + '"><img class="ck" src="' + esc(m.image) + '" alt="" loading="lazy" width="48" height="48"><div class="rc-t"><b>' + sym(m.symbol) + '</b><span>' + (m.mcapUsd ? usd(m.mcapUsd) + " market cap" : "Graduated " + ago(m.graduatedAt)) + '</span></div></a>';
       }).join("");
     } catch (e) { $("rail").hidden = true; $("land-live").textContent = ""; }
-    try { var b = await api("/api/buys"); $("land-buys").hidden = !b.length; $("land-buys-row").innerHTML = b.length ? buysHtml(b, "").replace("<h3></h3>", "") : ""; }
-    catch (e) { $("land-buys").hidden = true; }
+    loadBuys();
   }
   $("wall").addEventListener("click", function (e) { var b = e.target.closest("[data-k]"); if (b) pickFace(b.getAttribute("data-k")); });
   $("wall").addEventListener("mouseover", function (e) { var b = e.target.closest("[data-k]"); if (b && b.getAttribute("data-k") !== land.pick) pickFace(b.getAttribute("data-k")); });
@@ -770,7 +809,7 @@
   var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { if (st.view !== "list") drawChart(); }, 100); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
 
-  /* live refresh: markets and the open market every 15 seconds */
+  /* live refresh: markets and the open market every 15 seconds; tracked buys every 5 */
   setInterval(function () {
     if (document.hidden || document.querySelector(".sheet-bg")) return;
     if (st.view === "list") loadList();
@@ -778,6 +817,23 @@
     else if (st.view === "portfolio" && st.me && st.me.wallet) loadPortfolio();
     else if ((st.view === "market" || st.view === "won") && st.m && document.activeElement !== $("amt") && !st.busy) loadMarket(st.m, true);
   }, 15000);
+  setInterval(function () {
+    if (document.hidden) return;
+    if (st.view === "list" || st.view === "home") loadBuys();
+  }, 5000);
+  loadBuys();
+  var listTabs = $("list-tabs");
+  if (listTabs) listTabs.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-list-pane]");
+    if (!b) return;
+    var pane = b.getAttribute("data-list-pane");
+    document.body.setAttribute("data-list-pane", pane);
+    all("#list-tabs [data-list-pane]").forEach(function (x) {
+      var on = x === b;
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  });
 
   async function refreshPrice() {
     if (!CFG.wpmMint) { CFG.wpmPriceUsd = null; CFG.wpmPriceAt = null; paintPrice(); return; }

@@ -13,6 +13,7 @@
   only to that wallet.
 */
 import { saneCap } from "../feed/graduated.ts";
+import { bigEnough } from "../watcher/parse.ts";
 import type { DB } from "../db.ts";
 import * as q from "../db/queries.ts";
 import { assertMayBet } from "../gate/wallets.ts";
@@ -544,15 +545,42 @@ export function recentPaid(db: DB, limit = 3) {
   return rows.map((r) => ({ marketId: r.id, round: r.number, symbol: r.symbol, kol: kolView(r.winner), paid: fromUnits(r.paid), proof: solscan(r.proof_sig) }));
 }
 
-/* real buys of open coins by listed wallets, newest first, straight from the watcher's own record */
-export function recentBuys(db: DB, limit = 6) {
-  const rows = db.prepare(`select s.wallet, s.signature, s.block_time t, m.id mint, m.symbol
-    from seen_buys s join markets m on m.id = s.mint where s.block_time >= m.opened_at order by s.block_time desc limit ?`).all(limit * 4) as
-    { wallet: string; signature: string; t: number; mint: string; symbol: string }[];
-  const out: { kol: ReturnType<typeof kolView>; symbol: string; marketId: string; at: number; proof: string }[] = [];
+/* real buys of market coins by listed wallets, newest first, straight from the watcher's own record.
+   The watcher only stores buys on coins we opened as markets, so they already passed the same
+   graduation, market cap, fee floor, liquidity and crash checks used to list Open Markets.
+   A coin that later fails those checks or closes stays in the feed; open is true only while
+   it is still on the Open Markets board, so the page can link to it. */
+export function recentBuys(db: DB, limit = 30) {
+  const cap = Math.max(1, Math.min(50, Math.floor(Number(limit) || 30)));
+  const rows = db.prepare(`select s.wallet, s.signature, s.block_time t, s.paid_lamports, s.paid_stable,
+      m.id mint, m.symbol, m.status, m.mcap_usd, m.liq_usd, m.graduated_at, m.quality_fail
+    from seen_buys s join markets m on m.id = s.mint
+    where s.block_time >= m.opened_at and s.paid_lamports is not null and s.paid_stable is not null
+    order by s.block_time desc, s.slot desc, s.tx_index desc, s.signature desc
+    limit ?`).all(cap * 8) as {
+      wallet: string; signature: string; t: number; paid_lamports: string; paid_stable: string;
+      mint: string; symbol: string; status: string; mcap_usd: number | null; liq_usd: number | null;
+      graduated_at: number; quality_fail: string | null;
+    }[];
+  const out: {
+    kol: ReturnType<typeof kolView>; symbol: string; marketId: string; image: string; at: number; proof: string;
+    paidSol: number | null; paidUsdc: number | null; mcapUsd: number | null; open: boolean;
+  }[] = [];
   for (const r of rows) {
+    if (out.length >= cap) break;
+    if (isWpmCoin(r.symbol, r.mint)) continue;
     const k = KOLS.find((x) => x.wallet === r.wallet);
-    if (k && out.length < limit) out.push({ kol: kolView(k.id), symbol: r.symbol, marketId: r.mint, at: r.t, proof: solscan(r.signature) });
+    if (!k) continue;
+    let lamports = 0n, stable = 0n;
+    try { lamports = BigInt(r.paid_lamports); stable = BigInt(r.paid_stable); } catch { continue; }
+    if (!bigEnough(lamports, stable)) continue;
+    const paidSol = lamports > 0n ? Number(lamports) / 1e9 : null;
+    const paidUsdc = stable > 0n ? Number(stable) / 1e6 : null;
+    const listed = r.status === "open" && !r.quality_fail && !offFilterReason({ graduated_at: r.graduated_at, mcap_usd: r.mcap_usd, liq_usd: r.liq_usd });
+    out.push({
+      kol: kolView(k.id), symbol: r.symbol, marketId: r.mint, image: `/img/coin/${r.mint}`, at: r.t, proof: solscan(r.signature),
+      paidSol, paidUsdc, mcapUsd: saneCap(r.mcap_usd, r.liq_usd) ? r.mcap_usd : null, open: listed,
+    });
   }
   return out;
 }

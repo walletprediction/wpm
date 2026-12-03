@@ -126,11 +126,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return send(res, 200, { mint: config.wpmMint || null, priceUsd, at: cachedWpmPriceAt() });
   }
   if (M === "GET" && p === "/api/kols") { const seen = buyCounts(db); const off = inactiveKolIds(db); return send(res, 200, KOLS.filter((k) => !off.has(k.id)).map((k) => ({ ...k, lane: laneLabel(k.lane), buysSeen: seen.get(k.id) ?? 0 }))); }
+  if (M === "GET" && p === "/api/health") return send(res, 200, { ok: true });
   if (M === "GET" && p === "/api/status") return send(res, 200, { feed: getMeta(db, "feed_last"), watcher: getMeta(db, "watcher_last"), rpc: "configured", watchMode: config.watchMode, escrow: escrow.mode });
   if (M === "GET" && p === "/api/markets") {
     return send(res, 200, listMarkets(db, { sort: url.searchParams.get("sort") ?? "hot", status: url.searchParams.get("status") ?? "open", q: url.searchParams.get("q") ?? "" }));
   }
-  if (M === "GET" && p === "/api/buys") return send(res, 200, recentBuys(db, 6));
+  if (M === "GET" && p === "/api/buys") {
+    const n = Number(url.searchParams.get("limit") ?? "");
+    return send(res, 200, recentBuys(db, Number.isFinite(n) && n > 0 ? n : 30));
+  }
   if (M === "GET" && p === "/api/paid") return send(res, 200, recentPaid(db, 3));
   if (M === "GET" && (m = p.match(/^\/api\/markets\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) return send(res, 200, marketDetail(db, m[1], wallet));
   if (M === "GET" && (m = p.match(/^\/api\/markets\/([1-9A-HJ-NP-Za-km-z]{32,44})\/quote$/))) {
