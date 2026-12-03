@@ -68,12 +68,15 @@ const pub = {
   ...site,
   feeBps: 200, feePct: 2,
   feeSplitBps: { team: 6000, buybacks: 2000, winnersPot: 1000, marketing: 1000 },
-  escrowMode: "demo", wpmMint: null, minBet: 10, maxBet: 2500, marketWindowHours: 24,
-  demoStartBalance: 1000, betCutoffSeconds: 30, maxWalletRound: 5000, maxWalletSharePct: 40,
+  escrowMode: "closed", wpmMint: null, minBet: 10, maxBet: 2500, marketWindowHours: 24,
+  betCutoffSeconds: 30, maxWalletRound: 5000, maxWalletSharePct: 40,
   shareCapFloor: 500, minWalletAgeDays: 7, reviewAbove: 1500, minBuySol: 0.1, minBuyStable: 20,
   maxRounds: 8, minMcapUsd: 20000, maxKeepAgeHours: 24, wpmPriceUsd: null, wpmPriceAt: null,
 };
-writeFileSync(join(OUT, "config.js"), `window.WPM_CONFIG = ${JSON.stringify(pub)};\n`);
+/* the live config (mode, mint, price) comes from the API at page load so a flip never needs a frontend rebuild; the defaults above are the fallback */
+writeFileSync(join(OUT, "config.js"), `window.WPM_CONFIG = ${JSON.stringify(pub)};
+try { var x = new XMLHttpRequest(); x.open("GET", "/api/config", false); x.send(); if (x.status === 200) window.WPM_CONFIG = JSON.parse(x.responseText); } catch (e) {}
+`);
 writeFileSync(join(OUT, "offline.json"), "{\n  \"offline\": true\n}\n");
 writeFileSync(join(OUT, "_redirects"), [
   "/api/*    https://wpm-otna.onrender.com/api/:splat    200",

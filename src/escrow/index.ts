@@ -14,7 +14,7 @@ import { config } from "../config.ts";
 import { RealEscrow, loadPot } from "./real.ts";
 
 export interface Escrow {
-  mode: "demo" | "token" | "real";
+  mode: "demo" | "token" | "real" | "closed";
   ensureAccount(wallet: string): void;
   balance(wallet: string): number;
   /* take the stake for a bet; throws if the wallet cannot cover it */
@@ -86,16 +86,25 @@ export class TokenEscrow implements Escrow {
   }
 }
 
+/* production before launch: nobody has a balance and nothing can be staked. Bets are refused until real betting is on. */
+export class ClosedEscrow implements Escrow {
+  mode = "closed" as const;
+  ensureAccount(_w: string) { /* nothing to create */ }
+  balance(_w: string) { return 0; }
+  debit(_w: string, _a: number, _r: string): void { throw new HttpError(409, "Betting opens at launch."); }
+  credit(_w: string, _a: number, _k: "payout" | "refund", _r: string) { /* nothing was staked */ }
+}
+
 export class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
 export function makeEscrow(db: DB): Escrow {
-  if (config.bettingMode === "real") {
-    /* real money stays off until the mint is set: until then the site keeps running on demo balances */
-    if (!config.wpmMint) { console.warn("[escrow] BETTING_MODE=real but WPM_MINT is not set yet, staying in demo"); return new DemoEscrow(db); }
+  if (config.bettingMode === "real" && config.wpmMint) {
     return new RealEscrow(db, loadPot(), config.wpmMint, config.wpmDecimals, config.wpmTokenProgram || undefined);
   }
-  return config.escrowMode === "token" ? new TokenEscrow() : new DemoEscrow(db);
+  /* demo balances exist only when asked for explicitly (local development), never by default */
+  if (process.env.DEMO_BALANCES === "1") return new DemoEscrow(db);
+  return new ClosedEscrow();
 }

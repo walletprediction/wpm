@@ -1,5 +1,5 @@
 (function () {
-  var CFG = window.WPM_CONFIG || { feePct: 2, feeBps: 200, escrowMode: "demo", marketWindowHours: 24, demoStartBalance: 1000 };
+  var CFG = window.WPM_CONFIG || { feePct: 2, feeBps: 200, escrowMode: "closed", marketWindowHours: 24 };
   var $ = function (id) { return document.getElementById(id); };
   var all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
   var st = { result: null, round: null, view: "home", sort: "hot", q: "", m: null, detail: null, pick: null, amount: 250, range: "6H", me: null, markets: [], showAll: false, busy: false };
@@ -82,15 +82,14 @@
   all("[data-fee]").forEach(function (el) { el.textContent = String(CFG.feePct); });
   all("[data-window]").forEach(function (el) { el.textContent = String(CFG.marketWindowHours); });
   all("[data-cfg]").forEach(function (el) { var v = CFG[el.getAttribute("data-cfg")]; if (v != null) el.textContent = Number(v).toLocaleString("en-US"); });
-  all("[data-demo-start]").forEach(function (el) { el.textContent = fmt(CFG.demoStartBalance); });
-  all("[data-demo]").forEach(function (el) { el.hidden = CFG.escrowMode !== "demo"; });
 
   /* ---------- account ---------- */
   function paintMe() {
     var on = !!(st.me && st.me.wallet);
-    all("[data-bal]").forEach(function (el) { el.hidden = !on; });
-    all("[data-bal-amt]").forEach(function (el) { el.textContent = on ? fmt(st.me.balance) : "0"; });
-    all("[data-bal-usd]").forEach(function (el) { var u = on ? about(st.me.balance) : ""; el.textContent = u; el.hidden = !u; });
+    var hasBal = on && st.me.balance != null;
+    all("[data-bal]").forEach(function (el) { el.hidden = !hasBal; });
+    all("[data-bal-amt]").forEach(function (el) { el.textContent = hasBal ? fmt(st.me.balance) : "0"; });
+    all("[data-bal-usd]").forEach(function (el) { var u = hasBal ? about(st.me.balance) : ""; el.textContent = u; el.hidden = !u; });
     all("[data-connect]").forEach(function (el) {
       var mob = el.hasAttribute("data-mobile-connect");
       el.hidden = mob && on;
@@ -140,7 +139,7 @@
   }
   function accountSheet() {
     if (!st.me || !st.me.wallet) return walletSheet();
-    var bg = openSheet('<h2 class="display">Your wallet</h2><div class="acct"><div><span>Address</span><b>' + trunc(st.me.wallet) + '</b></div><div><span>Balance</span><b>' + money(st.me.balance) + '</b></div>' + (st.me.mode === "demo" ? '<div><span>Mode</span><b>Demo $WPM</b></div>' : "") + '</div><div class="wopts"><a class="wopt" href="#/portfolio">Portfolio</a><button class="wopt" type="button" data-out>Disconnect</button></div>');
+    var bg = openSheet('<h2 class="display">Your wallet</h2><div class="acct"><div><span>Address</span><b>' + trunc(st.me.wallet) + '</b></div>' + (st.me.balance != null ? '<div><span>$WPM balance</span><b>' + money(st.me.balance) + '</b></div>' : "") + '</div><div class="wopts"><a class="wopt" href="#/portfolio">Portfolio</a><button class="wopt" type="button" data-out>Disconnect</button></div>');
     bg.querySelector("a.wopt").addEventListener("click", closeSheet);
     bg.querySelector("[data-out]").addEventListener("click", async function () { await api("/api/auth/logout", { method: "POST" }); st.me = null; paintMe(); closeSheet(); route(); });
   }
@@ -624,9 +623,11 @@
       $("c1").textContent = anyBets ? "See your result" : "This market is closed";
       $("c2").textContent = d.roundsSettled + (d.roundsSettled === 1 ? " round settled" : " rounds settled");
     } else {
-      cta.disabled = st.busy;
+      var soon = CFG.escrowMode === "closed";
+      cta.disabled = st.busy || soon;
+      if (soon) { $("c1").textContent = "Betting opens at launch"; $("c2").textContent = "Round " + d.round.number; } else {
       $("c1").textContent = st.busy ? "Placing bet" : (st.me && st.me.wallet ? "Bet " + money(st.amount) + " on " + k.name : "Connect wallet to bet");
-      $("c2").textContent = "Round " + d.round.number + (q.whole ? ", you would take the whole pool" : ", to win " + money(q.net));
+      $("c2").textContent = "Round " + d.round.number + (q.whole ? ", you would take the whole pool" : ", to win " + money(q.net)); }
     }
     if (document.activeElement !== $("amt")) $("amt").value = st.amount;
     all("#quick button").forEach(function (b) { b.classList.toggle("on", +b.getAttribute("data-a") === st.amount); });
@@ -641,6 +642,7 @@
     var d = st.detail; if (!d || st.busy) return;
     if (d.status !== "open") { if (d.myBets.length) location.hash = "#/market/" + d.id + "/result"; return; }
     if (!st.me || !st.me.wallet) { walletSheet(function () { renderBet(); }); return; }
+    if (CFG.escrowMode === "closed") return;
     if (st.amount < CFG.minBet) { toast("Minimum bet is " + money(CFG.minBet) + "."); return; }
     st.busy = true; renderBet();
     try {
@@ -770,7 +772,7 @@
       sub.textContent = any ? "" : "Your $WPM and bets will show up here.";
       body.hidden = false;
       var rows = "";
-      rows += '<div class="row"><span class="k">Balance</span><span class="v">' + fmt(p.balance) + ' $WPM<small>' + usdLine(p.balance) + '</small></span></div>';
+      if (p.balance != null) rows += '<div class="row"><span class="k">Balance</span><span class="v">' + fmt(p.balance) + ' $WPM<small>' + usdLine(p.balance) + '</small></span></div>';
       if (open.length) {
         var staked = open.reduce(function (n, b) { return n + b.amount; }, 0);
         rows += '<div class="row"><span class="k">Open bets</span><span class="v">' + money(staked) + '<small>' + open.length + (open.length === 1 ? " bet" : " bets") + '</small></span></div>';

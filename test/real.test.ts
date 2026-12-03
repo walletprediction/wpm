@@ -363,3 +363,14 @@ test("the write routes and the pot status route are protected: no admin/withdraw
   const bets = server.slice(server.indexOf("/bets$/"));
   assert.match(bets.slice(0, 600), /limit\(req\)/);
 });
+
+test("before launch nothing can be staked and nobody has a balance: the default escrow is closed", async () => {
+  const { makeEscrow } = await import("../src/escrow/index.ts");
+  const db = openDb(":memory:");
+  createMarket(db, { mint: MINT, symbol: "Warren", name: "Warren", graduatedAt: Date.now() - 60_000, openedAt: Date.now() - 30_000, source: "test" });
+  const e = makeEscrow(db);
+  assert.equal(e.mode, "closed");
+  assert.throws(() => placeBet(db, e, A, MINT, k1, 100), /opens at launch/);
+  assert.equal(count(db, "bets"), 0);
+  assert.equal(count(db, "users"), 0);
+});

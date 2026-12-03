@@ -39,7 +39,7 @@ export function publicConfig() {
   return {
     ...site, feeBps: config.feeBps, feePct: config.feeBps / 100, feeSplitBps: config.feeSplitBps,
     escrowMode: escrow.mode, wpmMint: config.wpmMint || null, minBet: config.minBet, maxBet: config.maxBet,
-    marketWindowHours: config.marketWindowHours, demoStartBalance: config.demoStartBalance,
+    marketWindowHours: config.marketWindowHours,
     betCutoffSeconds: config.betCutoffSeconds, maxWalletRound: config.maxWalletRound, maxWalletSharePct: Math.round(config.maxWalletShare * 100),
     shareCapFloor: config.shareCapFloor, minWalletAgeDays: config.gate.minWalletAgeDays, reviewAbove: config.review.winAbove, minBuySol: config.minBuy.lamports / 1e9, minBuyStable: config.minBuy.stableUnits / 1e6, maxRounds: config.maxRoundsPerMarket,
     minMcapUsd: config.feed.minMcapUsd, maxKeepAgeHours: Math.round(config.feed.maxKeepAgeMin / 60),
@@ -105,6 +105,7 @@ function limit(req: IncomingMessage, max = 30, windowMs = 60_000, key = "") {
 
 /* demo: the ledger balance. real: the wallet's own $WPM token balance on chain (null when it cannot be read) */
 async function balanceOf(wallet: string): Promise<number | null> {
+  if (escrow.mode === "closed") return null;
   if (!real || !chain) return fromUnits(escrow.balance(wallet));
   try { const b = await chain.tokenBalance(associatedTokenAddress(wallet, real.mint, real.tokenProgram)); return b === null ? 0 : Number(b) / 10 ** real.decimals; }
   catch { return null; }
