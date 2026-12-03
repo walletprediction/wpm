@@ -36,7 +36,7 @@ const TYPES: Record<string, string> = {
 };
 
 export function publicConfig() {
-  return {
+  const pub: Record<string, unknown> = {
     ...site, feeBps: config.feeBps, feePct: config.feeBps / 100, feeSplitBps: config.feeSplitBps,
     escrowMode: escrow.mode, wpmMint: config.wpmMint || null, minBet: config.minBet, maxBet: config.maxBet,
     marketWindowHours: config.marketWindowHours,
@@ -45,6 +45,9 @@ export function publicConfig() {
     minMcapUsd: config.feed.minMcapUsd, maxKeepAgeHours: Math.round(config.feed.maxKeepAgeMin / 60),
     wpmPriceUsd: cachedWpmPrice(), wpmPriceAt: cachedWpmPriceAt(),
   };
+  if (!pub.xUrl) delete pub.xUrl;
+  if (!pub.xHandle) delete pub.xHandle;
+  return pub;
 }
 
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" };

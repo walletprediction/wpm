@@ -3,8 +3,8 @@
   "short": "WPM",
   "ticker": "$WPM",
   "domain": "walletpredictionmarket.com",
-  "xHandle": "WalletPredict",
-  "xUrl": "https://x.com/WalletPredict",
+  "xHandle": "",
+  "xUrl": "",
   "githubUrl": "https://github.com/walletprediction/wpm",
   "tagline": "you think wallets run this market? bet on them.",
   "payLine": "If you call the next buy right, you get paid."
