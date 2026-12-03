@@ -33,7 +33,7 @@ import { getMeta, setMeta } from "../db.ts";
 import { KOLS, KOL_BY_WALLET } from "../kols.ts";
 import { Rpc, type SigInfo } from "./rpc.ts";
 import { bigEnough, detectBuys } from "./parse.ts";
-import { buyersOf, closeExpired, closeExpiredIds, currentRound, getMarket, openMarkets, recordBuyer, settleRound, type MarketRow, type Win } from "../markets/service.ts";
+import { buyersOf, closeExpired, closeExpiredIds, closeIfOffFilters, currentRound, getMarket, openMarkets, recordBuyer, settleRound, type MarketRow, type Win } from "../markets/service.ts";
 import { config } from "../config.ts";
 import type { Escrow } from "../escrow/index.ts";
 import { associatedTokenAddress, TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "../lib/pda.ts";
@@ -331,6 +331,7 @@ export class Watcher {
       }
       open = openMarkets(this.db);
       for (const m of open) await this.settleLoop(m.id, st, mints);
+      for (const m of openMarkets(this.db)) closeIfOffFilters(this.db, this.escrow, m);
     } finally {
       st.ms = Date.now() - st.startedAt;
       st.rpcCalls = this.rpc.calls - st.rpcCalls;

@@ -49,8 +49,11 @@ export const config = {
   feedIntervalMs: num("FEED_INTERVAL_MS", 60000),
   /* how a market is picked from the graduated feed */
   feed: {
+    /* only coins this fresh (3 hours) may open a new market. Tighter than the 24h keep window. */
     maxAgeMin: num("FEED_MAX_AGE_MIN", 180),
-    minMcapUsd: num("FEED_MIN_MCAP_USD", 40000),
+    /* a market stays only while live market cap is at least this, and only this long after graduation */
+    minMcapUsd: num("FEED_MIN_MCAP_USD", 20000),
+    maxKeepAgeMin: num("FEED_MAX_KEEP_AGE_MIN", 1440),
     minLiquidityUsd: num("FEED_MIN_LIQ_USD", 10000),
     // pools where market cap is a huge multiple of liquidity are almost always thin or wash traded
     maxMcapToLiq: num("FEED_MAX_MCAP_TO_LIQ", 50),

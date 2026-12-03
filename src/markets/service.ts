@@ -131,11 +131,12 @@ export function marketSummary(db: DB, m: MarketRow) {
 
 export function listMarkets(db: DB, opts: { sort?: string; status?: string; q?: string; limit?: number }) {
   const status = opts.status ?? "open";
-  const rows = (status === "all"
+  let rows = (status === "all"
     ? db.prepare("select * from markets order by graduated_at desc limit 200").all()
     : status === "settled"
       ? db.prepare("select * from markets where id in (select market_id from rounds where status = 'settled') order by graduated_at desc limit 200").all()
       : db.prepare("select * from markets where status = ? order by graduated_at desc limit 200").all(status === "closed" ? "closed" : "open")) as MarketRow[];
+  if (status === "open") rows = rows.filter((m) => !offFilterReason(m));
   let list = rows.map((m) => marketSummary(db, m));
   const q = (opts.q ?? "").trim().toLowerCase().slice(0, 64);
   if (q) list = list.filter((m) => `${m.symbol} ${m.name} ${m.mint}`.toLowerCase().includes(q));
@@ -389,12 +390,36 @@ export function closeExpiredIds(db: DB, escrow: Escrow, ids: string[], now = Dat
   return n;
 }
 
-/* a coin that no longer passes the feed filters stops being a market. Only fresh stats count. */
-export function closeIfOffFilters(db: DB, escrow: Escrow, m: MarketRow) {
+/* why a live market should come off the board: too old since graduation, or live cap/liquidity no longer pass. */
+export type FilterRules = {
+  minMcapUsd: number; minLiquidityUsd: number; maxMcapToLiq: number; maxKeepAgeMin: number;
+};
+
+export function offFilterReason(
+  m: { graduated_at: number; mcap_usd: number | null; liq_usd: number | null },
+  now = Date.now(),
+  rules: FilterRules = config.feed,
+): "age" | "filters" | null {
+  if (Number.isFinite(m.graduated_at) && now - m.graduated_at > rules.maxKeepAgeMin * 60_000) return "age";
   const mcap = m.mcap_usd, liq = m.liq_usd;
-  const bad = (mcap != null && mcap < config.feed.minMcapUsd) || (liq != null && liq < config.feed.minLiquidityUsd) || !saneCap(mcap, liq);
-  if (!bad) return false;
-  return closeMarket(db, escrow, m.id, "This coin no longer passes the market filters (market cap or liquidity), so the open round was refunded and the market closed.");
+  if (mcap != null && mcap < rules.minMcapUsd) return "filters";
+  if (liq != null && liq < rules.minLiquidityUsd) return "filters";
+  if (mcap && liq && mcap / liq > rules.maxMcapToLiq) return "filters";
+  return null;
+}
+
+function closeReason(why: "age" | "filters") {
+  if (why === "age") {
+    const hours = Math.round(config.feed.maxKeepAgeMin / 60);
+    return `This coin graduated more than ${hours} hours ago, so the open round was refunded and the market closed.`;
+  }
+  return "This coin no longer passes the market filters (market cap or liquidity), so the open round was refunded and the market closed.";
+}
+
+export function closeIfOffFilters(db: DB, escrow: Escrow, m: MarketRow, now = Date.now()) {
+  const why = offFilterReason(m, now);
+  if (!why) return false;
+  return closeMarket(db, escrow, m.id, closeReason(why));
 }
 
 /*

@@ -28,9 +28,9 @@ export async function ingestOnce(db: DB, escrow: Escrow) {
   }
   const stats = await dexStats(openMarkets(db).map((m) => m.id));
   for (const [mint, s] of stats) updateMarketStats(db, mint, s.mcap, s.liq, s.vol24);
-  /* a coin that fell out of the filters (checked on fresh stats only) closes its market and refunds the open round */
+  /* a coin that is too old, or that fell out of the live cap/liquidity filters, closes and refunds the open round. Age does not need a stats refresh. */
   const closed: string[] = [];
-  for (const m of openMarkets(db)) if (stats.has(m.id) && (closeIfOffFilters(db, escrow, m) || closeIfDead(db, escrow, getMarket(db, m.id)!))) closed.push(`${m.symbol} ${m.id}`);
+  for (const m of openMarkets(db)) if (closeIfOffFilters(db, escrow, m) || (stats.has(m.id) && closeIfDead(db, escrow, getMarket(db, m.id)!))) closed.push(`${m.symbol} ${m.id}`);
   const res = { at: Date.now(), source, error, seen: coins.length, eligible: fresh.length, added, closed, evicted };
   setMeta(db, "feed_last", res);
   return res;

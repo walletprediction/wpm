@@ -67,6 +67,7 @@ body[data-view="market"] .app { padding-bottom: 216px; }
 .bal-fig { display: flex; align-items: baseline; gap: 4px; }
 .bal-amt { font-weight: 600; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .bal-unit { font-weight: 500; font-size: 12px; line-height: 1; color: var(--mute); }
+.bal-usd { font-weight: 500; font-size: 12px; line-height: 1; color: var(--mute); }
 .cn { height: 40px; padding: 0 16px; border-radius: var(--r-md); background: var(--accent); color: #fff; font-weight: 600; font-size: 14px; line-height: 40px; white-space: nowrap; transition: background .15s ease; }
 .cn:hover { background: #5D7DFF; }
 .cn:active { background: var(--accent-hover); }
@@ -192,7 +193,8 @@ body[data-view="list"] .aside, body[data-view="won"] .aside { display: none; }
 .bet-sel .od i { font-style: normal; font-size: 13px; color: var(--mute); }
 .amt { display: none; }
 .quick { display: flex; gap: 8px; margin-top: 16px; }
-.quick button { flex: 1; height: 32px; border-radius: var(--r-sm); background: var(--s3); text-align: center; font-weight: 600; font-size: 14px; color: var(--mute); transition: background .15s ease, color .15s ease; }
+.quick button { flex: 1; height: auto; min-height: 32px; padding: 6px 4px; border-radius: var(--r-sm); background: var(--s3); text-align: center; font-weight: 600; font-size: 14px; line-height: 1.15; color: var(--mute); transition: background .15s ease, color .15s ease; }
+.quick button .qu { display: block; margin-top: 2px; font-weight: 500; font-size: 11px; color: var(--mute); }
 .quick button.on { background: var(--accent-soft); color: var(--accent-text); }
 .quick button:hover { color: var(--text); }
 .info { display: none; }
@@ -220,6 +222,7 @@ body[data-view="won"] .app { padding-bottom: 0; }
 .won-amt .k { font-size: 13px; color: var(--mute); }
 .won-amt .v { font-family: "Cabinet Grotesk", sans-serif; font-weight: 800; font-size: 56px; line-height: 1; letter-spacing: -0.03em; color: var(--win); margin-top: 8px; }
 .won-amt .v.lost { color: var(--text); }
+.won-amt .usd { margin-top: 6px; font-weight: 600; font-size: 16px; color: var(--mute); }
 .won-amt .v small { font-size: 24px; letter-spacing: -0.02em; color: var(--mute); margin-left: 8px; }
 .won-list { margin-top: 24px; border-radius: var(--r-lg); background: var(--s1); padding: 8px 16px; }
 .won-list div { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; font-size: 14px; }
@@ -305,6 +308,7 @@ body[data-view="won"] .app { padding-bottom: 0; }
   .amt .f { display: flex; align-items: baseline; gap: 8px; }
   .amt input { width: 120px; text-align: right; font-family: "Cabinet Grotesk", sans-serif; font-weight: 800; font-size: 32px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
   .amt .u { font-weight: 600; font-size: 14px; color: var(--mute); }
+  .amt .usd { font-weight: 500; font-size: 13px; color: var(--mute); }
   .quick { margin-top: 8px; }
   .info { display: block; margin-top: 16px; }
   .info div { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; color: var(--mute); }

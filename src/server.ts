@@ -13,6 +13,7 @@ import { Watcher } from "./watcher/watcher.ts";
 import { ensureEligible } from "./gate/wallets.ts";
 import { setMeta } from "./db.ts";
 import { ingestOnce } from "./feed/ingest.ts";
+import { cachedWpmPrice, cachedWpmPriceAt, getWpmPriceUsd } from "./feed/price.ts";
 import { isSolanaAddress } from "./lib/base58.ts";
 import { safeImageUrl } from "./lib/text.ts";
 
@@ -35,6 +36,8 @@ export function publicConfig() {
     marketWindowHours: config.marketWindowHours, demoStartBalance: config.demoStartBalance,
     betCutoffSeconds: config.betCutoffSeconds, maxWalletRound: config.maxWalletRound, maxWalletSharePct: Math.round(config.maxWalletShare * 100),
     shareCapFloor: config.shareCapFloor, minWalletAgeDays: config.gate.minWalletAgeDays, reviewAbove: config.review.winAbove, minBuySol: config.minBuy.lamports / 1e9, minBuyStable: config.minBuy.stableUnits / 1e6, maxRounds: config.maxRoundsPerMarket,
+    minMcapUsd: config.feed.minMcapUsd, maxKeepAgeHours: Math.round(config.feed.maxKeepAgeMin / 60),
+    wpmPriceUsd: cachedWpmPrice(), wpmPriceAt: cachedWpmPriceAt(),
   };
 }
 
@@ -134,7 +137,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const M = req.method ?? "GET";
   let m: RegExpMatchArray | null;
 
-  if (M === "GET" && p === "/api/config") return send(res, 200, publicConfig());
+  if (M === "GET" && p === "/api/config") { await getWpmPriceUsd(); return send(res, 200, publicConfig()); }
+  if (M === "GET" && p === "/api/price") {
+    const priceUsd = await getWpmPriceUsd();
+    return send(res, 200, { mint: config.wpmMint || null, priceUsd, at: cachedWpmPriceAt() });
+  }
   if (M === "GET" && p === "/api/kols") return send(res, 200, KOLS.map((k) => ({ ...k, lane: laneLabel(k.lane) })));
   if (M === "GET" && p === "/api/status") return send(res, 200, { feed: getMeta(db, "feed_last"), watcher: getMeta(db, "watcher_last"), rpc: "configured", watchMode: config.watchMode, escrow: escrow.mode });
   if (M === "GET" && p === "/api/markets") {
@@ -188,17 +195,18 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   throw new HttpError(404, "Not found.");
 }
 
-function staticFile(res: ServerResponse, path: string) {
+async function staticFile(res: ServerResponse, path: string) {
   let rel = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, "");
   if (rel === "/" || rel === "") rel = "/index.html";
   if (rel === "/config.js") {
+    await getWpmPriceUsd();
     res.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "no-store" });
     return res.end(`window.WPM_CONFIG = ${JSON.stringify(publicConfig())};\n`);
   }
   const file = resolve(WEB, "." + rel);
   if (!file.startsWith(WEB) || !existsSync(file) || statSync(file).isDirectory()) {
     /* client routes fall back to the app shell */
-    return staticFile(res, "/index.html");
+    return await staticFile(res, "/index.html");
   }
   const ext = extname(file);
   let body: string | Buffer = readFileSync(file);
@@ -213,7 +221,7 @@ export const server = createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     const im = url.pathname.match(/^\/img\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})$/);
     if (im) return await coinImage(res, im[1]);
-    return staticFile(res, url.pathname);
+    return await staticFile(res, url.pathname);
   } catch (e) {
     const err = e as HttpError;
     const status = err.status ?? 500;
@@ -241,6 +249,10 @@ export function startLoops() {
   };
   if (config.runFeed) feed();
   if (config.runWatcher) setTimeout(watch, 3000);
+  if (config.wpmMint) {
+    getWpmPriceUsd();
+    setInterval(() => { getWpmPriceUsd(); }, 30_000);
+  }
   return watcher;
 }
 

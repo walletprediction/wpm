@@ -32,7 +32,7 @@ Bets placed in the last 30 seconds before the settling buy's block time, or afte
 
 The next round opens immediately on the same coin, and wallets that already bought are greyed out as Already in. A buy that landed between rounds only marks that wallet as in.
 
-If no listed wallet buys within 24 hours of a round opening, that round is refunded and the market closes. A market also closes when all wallets have bought, after 8 rounds, when the coin stops trading (under 5,000 USD volume in 24 hours), or when it falls out of the feed filters. A full board (`FEED_MAX_OPEN`, 12) gives a slot to a clearly stronger coin by closing the weakest idle market, never one with bets in its round.
+If no listed wallet buys within 24 hours of a round opening, that round is refunded and the market closes. A market also closes when all wallets have bought, after 8 rounds, when the coin stops trading (under 5,000 USD volume in 24 hours), when its live market cap falls below $20,000, or when it is more than 24 hours past graduation. New markets only open for coins graduated in the last 3 hours. A full board (`FEED_MAX_OPEN`, 12) gives a slot to a clearly stronger coin by closing the weakest idle market, never one with bets in its round.
 
 Settling twice is impossible: `settleRound` does nothing for a round that is no longer open, and the database refuses a second open round per market and a second payout or refund per bet. A settlement runs in one `BEGIN IMMEDIATE` transaction that rolls back whole.
 

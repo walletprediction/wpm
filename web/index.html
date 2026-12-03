@@ -35,12 +35,12 @@
     <div class="bname">Wallet Prediction Market</div></div>
     <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search graduated coins" autocomplete="off" spellcheck="false" aria-label="Search graduated coins"></label>
     <div class="nav-right">
-      <div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span></span></div>
+      <div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div>
       <button class="cn" type="button" data-connect>Connect wallet</button>
     </div>
   </header>
 
-  <div class="mtop mtop-list"><div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a></div><div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span></span></div><button class="cn" type="button" data-connect data-mobile-connect>Connect</button></div>
+  <div class="mtop mtop-list"><div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a></div><div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div><button class="cn" type="button" data-connect data-mobile-connect>Connect</button></div>
   <div class="mtop mtop-market">
     <button class="back" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Coins</button>
     <div class="tkr" id="m-tkr"></div>
@@ -75,6 +75,7 @@
       <div class="col">
         <h2 class="display">Rules</h2>
         <p><b>Only graduated coins.</b> No bonding curve coins, no presales.</p>
+        <p><b>Fresh coins only.</b> A market stays listed only while the coin's live market cap is at least $<span data-cfg="minMcapUsd">20,000</span>, and only for <span data-cfg="maxKeepAgeHours">24</span> hours after it graduates. Below that cap, or after that window, the open round is refunded and the market closes.</p>
         <p><b>Only real buys by the listed wallets count.</b> The wallet must have paid at least <span data-cfg="minBuySol">0.1</span> SOL (or WSOL), or <span data-cfg="minBuyStable">20</span> USDC or USDT, and its balance of the coin went up. Smaller buys, transfers and airdrops in do not count.</p>
         <p><b>Rounds.</b> The earliest buy by a listed wallet settles the round. Wallets that already bought are marked Already in and are left out of later rounds.</p>
         <p><b>Same slot, both win.</b> The order of two buys inside one slot cannot be proven, so if two listed wallets buy in the same slot they both win, and their bettors split the pool together.</p>
@@ -147,7 +148,7 @@
       <aside class="aside">
         <div class="bet" id="bet">
           <div class="bet-sel" id="bet-sel"></div>
-          <div class="amt"><span class="k">Amount</span><span class="f"><input id="amt" inputmode="numeric" value="250" aria-label="Amount"><span class="u">$WPM</span></span></div>
+          <div class="amt"><span class="k">Amount</span><span class="f"><input id="amt" inputmode="numeric" value="250" aria-label="Amount"><span class="u">$WPM</span><span class="usd" id="amt-usd" hidden></span></span></div>
           <div class="quick" id="quick"><button data-a="50">50</button><button data-a="100">100</button><button data-a="250" class="on">250</button><button data-a="500">500</button></div>
           <div class="info">
             <div><span>Odds</span><b id="i-odds"></b></div>

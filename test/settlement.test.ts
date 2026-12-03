@@ -8,7 +8,7 @@ import { openDb, type DB } from "../src/db.ts";
 import { DemoEscrow, type Escrow } from "../src/escrow/index.ts";
 import {
   createMarket, placeBet, settleRound, closeMarket, marketDetail, getMarket, closeExpired, closeIfOffFilters, currentRound, getRound,
-  myBets, roundResult, buyersOf, updateMarketStats, listMarkets, recentPaid,
+  myBets, roundResult, buyersOf, updateMarketStats, listMarkets, recentPaid, offFilterReason,
 } from "../src/markets/service.ts";
 import { KOLS } from "../src/kols.ts";
 import { config } from "../src/config.ts";
@@ -381,4 +381,28 @@ test("a database from before rounds is migrated: settled markets keep their resu
   db.close();
   openDb(file).close(); /* opening again changes nothing */
   rmSync(dir, { recursive: true, force: true });
+});
+
+const OLD = "So11111111111111111111111111111111111111112";
+
+test("a market past 24 hours since graduation closes with a refund, and the open list hides stale or small coins", () => {
+  const { db, escrow } = setup();
+  placeBet(db, escrow, A, MINT, k1, 100);
+  const now = Date.now();
+  db.prepare("update markets set graduated_at = ? where id = ?").run(now - 25 * 3600_000, MINT);
+  assert.equal(closeIfOffFilters(db, escrow, getMarket(db, MINT)!, now), true);
+  assert.equal(getMarket(db, MINT)!.status, "closed");
+  assert.match(getMarket(db, MINT)!.void_reason!, /graduated more than 24 hours/);
+  assert.equal(escrow.balance(A), 1000e6);
+
+  const { db: db2, escrow: e2 } = setup();
+  const young = Date.now() - 2 * 3600_000;
+  createMarket(db2, { mint: OLD, symbol: "Oldie", name: "Oldie", graduatedAt: Date.now() - 25 * 3600_000, openedAt: young, source: "test" });
+  updateMarketStats(db2, MINT, 90_000, 20_000);
+  updateMarketStats(db2, OLD, 90_000, 20_000);
+  const open = listMarkets(db2, { status: "open" });
+  assert.deepEqual(open.map((m) => m.symbol), ["Warren"]);
+  updateMarketStats(db2, MINT, 12_000, 20_000);
+  assert.equal(listMarkets(db2, { status: "open" }).length, 0);
+  assert.equal(listMarkets(db2, { status: "all" }).length, 2, "history still lists them");
 });
