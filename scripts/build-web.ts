@@ -76,7 +76,8 @@ const pub = {
 writeFileSync(join(OUT, "config.js"), `window.WPM_CONFIG = ${JSON.stringify(pub)};\n`);
 writeFileSync(join(OUT, "offline.json"), "{\n  \"offline\": true\n}\n");
 writeFileSync(join(OUT, "_redirects"), [
-  "/api/*    /offline.json    200",
+  "/api/*    https://wpm-otna.onrender.com/api/:splat    200",
+  "/img/*    https://wpm-otna.onrender.com/img/:splat    200",
   "/*        /index.html      200",
   "",
 ].join("\n"));

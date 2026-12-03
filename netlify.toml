@@ -1,5 +1,5 @@
-# Static frontend on Netlify. The API and watcher run on a separate always-on server (see README, "Deploy").
-# API_HOST proxy rules stay commented until that server is live. A placeholder host would break the site.
+# Static frontend on Netlify. The API and watcher run on Render.
+# https://wpm-otna.onrender.com
 
 [build]
   command = "node scripts/build-web.ts"
@@ -8,14 +8,15 @@
 [build.environment]
   NODE_VERSION = "24"
 
-# While the API is down, /api/* returns a small offline JSON file (not the app shell).
-# The page treats that as an empty board. When the API is up, replace these with:
-#   from = "/api/*"  to = "https://API_HOST/api/:splat"  status = 200  force = true
-#   from = "/img/*"  to = "https://API_HOST/img/:splat"  status = 200  force = true
-# and drop the static /config.js write in scripts/build-web.ts if the server should serve it live.
 [[redirects]]
   from = "/api/*"
-  to = "/offline.json"
+  to = "https://wpm-otna.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/img/*"
+  to = "https://wpm-otna.onrender.com/img/:splat"
   status = 200
   force = true
 
