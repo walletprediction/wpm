@@ -513,7 +513,6 @@ a.bl:hover { background: var(--s2); }
 .fresh { margin: 24px var(--pad) 0; }
 .fresh h2 { font-size: 20px; line-height: 1.2; }
 .fresh p { margin-top: 8px; max-width: 560px; font-size: 14px; line-height: 1.5; color: var(--mute); text-wrap: pretty; }
-.fresh h3 { margin-top: 24px; font-size: 14px; font-weight: 600; color: var(--mute); }
 .fresh .rules { margin-top: 8px; }
 .outs.empty .pc.idle { font-weight: 500; font-size: 14px; color: var(--mute); width: auto; }
 .acts-list .ago { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
