@@ -141,7 +141,7 @@ Netlify serves static files and short functions. It cannot hold the SQLite ledge
 
 The simpler alternative is skipping Netlify and pointing the domain at the API server, which already serves the site.
 
-Before launch: delete `data/wpm.db` (it holds demo bets and a replayed market), replace `YOUR_ORG` in `githubUrl` in `site.config.json`, and decide on `ESCROW_MODE`.
+The source is at https://github.com/walletprediction/wpm. Before launch: delete `data/wpm.db` (it holds demo bets and a replayed market) and decide on `ESCROW_MODE`.
 
 ## Going from demo to real $WPM
 

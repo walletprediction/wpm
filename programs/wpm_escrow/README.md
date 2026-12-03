@@ -69,7 +69,7 @@ anchor test --validator legacy        # spins up solana-test-validator, deploys 
 Anchor 1.x defaults to the Surfpool validator; `--validator legacy` uses `solana-test-validator`.
 
 ## Devnet and mainnet authority (planned)
-Devnet: keypairs live in `/workspace/pipeline/sites/wpm/devnet-keys/` (outside the repo, gitignored, test money only). Backend: `ESCROW_MODE=devnet`, `ESCROW_PROGRAM_ID`, `WPM_MINT` (test mint), `DEVNET_RPC_URL` (public devnet). Live default stays `demo`.
+Devnet: keypairs live outside this repo (gitignored, test money only). Backend: `ESCROW_MODE=devnet`, `ESCROW_PROGRAM_ID`, `WPM_MINT` (test mint), `DEVNET_RPC_URL` (public devnet). Live default stays `demo`.
 
 Mainnet: after Sam sends 3 public wallet addresses, create a Squads v4 multisig (threshold 2 of 3) and
 1. `solana program deploy ... --upgrade-authority <deployer>` then `solana program set-upgrade-authority <PROGRAM_ID> --new-upgrade-authority <SQUADS_VAULT_PDA>` (or Squads' program-upgrade flow),
