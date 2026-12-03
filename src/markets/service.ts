@@ -498,6 +498,45 @@ export function myBets(db: DB, wallet: string) {
   }));
 }
 
+export type PortfolioBet = ReturnType<typeof myBets>[number] & {
+  share: number | null;
+  potentialPayout: number | null;
+  pnl: number | null;
+};
+
+/* open bets include the pick's current pool share and what this stake would pay if it won now.
+   settled bets carry a realized pnl; held wins are listed but not counted until they are released.
+   pnl is null when nothing has settled yet, so the page does not invent a zero. */
+export function portfolio(db: DB, wallet: string) {
+  const rows = db.prepare(`select b.*, r.number round_no, r.status r_status, r.winner, r.proof_sig, m.symbol, m.status m_status
+    from bets b join rounds r on r.id = b.round_id join markets m on m.id = b.market_id
+    where b.wallet = ? order by b.placed_at desc limit 200`).all(wallet) as (BetRow & { round_no: number; r_status: string; winner: string | null; proof_sig: string | null; symbol: string; m_status: string })[];
+  const open: PortfolioBet[] = [];
+  const settled: PortfolioBet[] = [];
+  let pnl = 0;
+  let realized = false;
+  for (const r of rows) {
+    const base = {
+      ...betView(r), marketId: r.market_id, symbol: r.symbol, image: `/img/coin/${r.market_id}`, marketStatus: r.m_status, roundStatus: r.r_status,
+      winner: r.winner ? kolView(r.winner) : null, proof: r.proof_sig ? solscan(r.proof_sig) : null,
+      share: null as number | null, potentialPayout: null as number | null, pnl: null as number | null,
+    };
+    if (r.status === "open") {
+      const p = poolsFor(db, r.round_id);
+      const p0 = { ...p, [r.kol]: Math.max(0, (p[r.kol] ?? 0) - r.amount) };
+      const q = quote(p0, r.kol, r.amount, config.feeBps);
+      open.push({ ...base, share: shares(p)[r.kol] ?? 0, potentialPayout: fromUnits(q.payout) });
+    } else {
+      let one: number | null = null;
+      if (r.status === "won") { one = fromUnits(r.payout) - fromUnits(r.amount); pnl += one; realized = true; }
+      else if (r.status === "lost") { one = -fromUnits(r.amount); pnl += one; realized = true; }
+      else if (r.status === "refunded") { one = 0; realized = true; }
+      settled.push({ ...base, pnl: one });
+    }
+  }
+  return { open, settled, pnl: realized ? pnl : null };
+}
+
 export function recentPaid(db: DB, limit = 3) {
   const rows = db.prepare(`select r.market_id id, r.number, m.symbol, r.winner, r.proof_sig, r.winnings paid
     from rounds r join markets m on m.id = r.market_id where r.status = 'settled' order by r.settled_at desc limit ?`).all(limit) as

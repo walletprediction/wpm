@@ -95,7 +95,7 @@ GET  /api/markets/:id                 detail, odds for every listed wallet, hist
 GET  /api/markets/:id/quote?kol=&amount=
 POST /api/markets/:id/bets            { kol, amount }   signed in
 GET  /api/markets/:id/result          winner, proof signature, Solscan link
-GET  /api/me, /api/me/bets            signed in
+GET  /api/me, /api/me/bets, /api/me/portfolio   signed in
 POST /api/auth/nonce, /api/auth/verify, /api/auth/logout
 GET  /api/kols, /api/paid, /api/config, /api/status
 ```

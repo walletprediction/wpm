@@ -35,9 +35,11 @@
     <div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a>
     <div class="bname">Wallet Prediction Market</div>
     <a class="x-link" href="%X_URL%" target="_blank" rel="noopener" aria-label="WPM on X"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.727-8.835L1.254 2.25H8.08l4.253 5.622L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a></div>
-    <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search graduated coins" autocomplete="off" spellcheck="false" aria-label="Search graduated coins"></label>
+    <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search open markets" autocomplete="off" spellcheck="false" aria-label="Search open markets"></label>
     <div class="nav-right">
-      <a class="nav-link" href="#/markets">Markets</a>
+      <a class="nav-link" href="#/markets" data-nav="list">Open Markets</a>
+      <a class="nav-link" href="#/portfolio" data-nav="portfolio">Portfolio</a>
+      <a class="nav-link" href="#/rules" data-nav="rules">Rules</a>
       <button class="theme" type="button" data-theme-toggle>Light</button>
       <div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div>
       <button class="cn" type="button" data-connect>Connect wallet</button>
@@ -94,7 +96,7 @@
 
   <main class="pane-list">
     <div class="list-head">
-      <h1 class="display">Graduated coins</h1>
+      <h1 class="display">Open Markets</h1>
       <p class="explainer">Only graduated coins. Bet on who buys next.</p>
     </div>
     <div class="feeds" id="feeds"></div>
@@ -102,6 +104,12 @@
     <div class="sorts-line"></div>
     <div class="grid" id="grid"></div>
 
+  </main>
+
+  <main class="pane-rules">
+    <div class="list-head">
+      <h1 class="display">Rules</h1>
+    </div>
     <section class="about" id="how">
       <div class="col">
         <h2 class="display">How it works</h2>
@@ -129,7 +137,7 @@
   </main>
 
   <main class="pane-market">
-    <a class="crumb" href="#/markets" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Graduated coins</a>
+    <a class="crumb" href="#/markets" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Open Markets</a>
     <div class="mdesk">
       <div class="market-main">
         <section class="mhead">
@@ -204,26 +212,37 @@
     </div>
   </main>
 
-  <main class="pane-bets">
+  <main class="pane-portfolio">
     <div class="bets-head">
-      <h1 class="display">My bets</h1>
-      <p id="bets-sub">Connect your wallet to see your bets.</p>
+      <h1 class="display">Portfolio</h1>
+      <p id="port-sub">Connect your wallet to see your $WPM, open bets, and PnL.</p>
     </div>
-    <div class="blist" id="blist" hidden></div>
+    <div id="port-connect" class="port-connect" hidden>
+      <button class="cn" type="button" data-connect>Connect wallet</button>
+    </div>
+    <div id="port-body" hidden>
+      <div class="port-sum" id="port-sum"></div>
+      <h2 class="port-h display" id="port-open-h" hidden>Open bets</h2>
+      <div class="blist" id="port-open" hidden></div>
+      <h2 class="port-h display" id="port-settled-h" hidden>Settled</h2>
+      <div class="blist" id="port-settled" hidden></div>
+      <div class="empty" id="port-empty" hidden><b>No bets yet.</b>Pick a wallet on any open market.</div>
+    </div>
   </main>
 
   <footer class="foot">
     <div class="lockup"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span>%DOMAIN%</span></div>
     <nav>
       <a href="%X_URL%" rel="noopener" target="_blank">@%X_HANDLE%</a>
-      <a href="#how">How it works</a>
+      <a href="#/rules">How it works</a>
     </nav>
     <p class="legal">$WPM is a token and these markets are a game. Nothing here is financial advice and nothing is guaranteed. Only bet what you are fine losing.</p>
   </footer>
 
   <nav class="tabs">
-    <a class="tab on" href="#/markets" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>Markets</a>
-    <a class="tab" href="#/bets" data-tab="bets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v14H5z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>My bets</a>
+    <a class="tab on" href="#/markets" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>Open Markets</a>
+    <a class="tab" href="#/portfolio" data-tab="portfolio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5h16v14z"/><path d="M4 10h16"/><path d="M9 19v-9"/></svg>Portfolio</a>
+    <a class="tab" href="#/rules" data-tab="rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3"/><path d="M9 12h6M9 16h6"/></svg>Rules</a>
     <button class="tab" type="button" data-tab="profile" data-profile><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.7 3.9-5.5 7.5-5.5s6.6 1.8 7.5 5.5"/></svg>Profile</button>
   </nav>
 </div>

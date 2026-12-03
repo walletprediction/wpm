@@ -166,8 +166,8 @@ body[data-view="market"] .app { padding-bottom: 216px; }
 
 /* tab bar */
 .tabs { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 398px; margin: 0 auto; height: 64px; display: flex; align-items: center; justify-content: space-around; border-radius: var(--r-xl); background: var(--glass); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); border: 1px solid var(--edge); border-top-color: var(--edge-top); z-index: 20; }
-body:not([data-view="list"]) .tabs { display: none; }
-.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 80px; height: 48px; font-weight: 600; font-size: 12px; color: var(--mute); text-align: center; }
+body:not([data-view="list"]):not([data-view="home"]):not([data-view="portfolio"]):not([data-view="rules"]) .tabs { display: none; }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: auto; min-width: 64px; flex: 1; height: 52px; font-weight: 600; font-size: 11px; line-height: 1.15; color: var(--mute); text-align: center; }
 .tab svg { width: 24px; height: 24px; }
 .tab.on { color: var(--text); }
 .tab.on svg { color: var(--accent); }
@@ -387,12 +387,25 @@ body[data-view="won"] .app { padding-bottom: 0; }
 }
 
 /* ---- app additions on top of the v6 look ---- */
-.pane-bets { display: none; }
-body[data-view="bets"] .pane-list { display: none; }
-body[data-view="bets"] .pane-bets { display: block; }
-body[data-view="bets"] .mtop-market { display: none; }
-body[data-view="bets"] .app { padding-bottom: 104px; }
-body[data-view="bets"] .tabs { display: flex; }
+.pane-bets, .pane-portfolio, .pane-rules { display: none; }
+body[data-view="portfolio"] .pane-list, body[data-view="rules"] .pane-list { display: none; }
+body[data-view="portfolio"] .pane-portfolio, body[data-view="rules"] .pane-rules { display: block; }
+body[data-view="portfolio"] .mtop-market, body[data-view="rules"] .mtop-market { display: none; }
+body[data-view="portfolio"] .app, body[data-view="rules"] .app { padding-bottom: 104px; }
+body[data-view="portfolio"] .tabs, body[data-view="rules"] .tabs { display: flex; }
+.pane-rules .about { padding-top: 24px; }
+.port-connect { margin: 24px var(--pad) 0; }
+.port-sum { margin: 16px var(--pad) 0; border-radius: var(--r-lg); background: var(--s1); overflow: hidden; border: 1px solid var(--edge); border-top-color: var(--edge-top); }
+.port-sum .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 16px; }
+.port-sum .row + .row { border-top: 1px solid var(--edge); }
+.port-sum .k { font-size: 14px; color: var(--mute); }
+.port-sum .v { text-align: right; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+.port-sum .v small { display: block; margin-top: 2px; font-weight: 500; font-size: 12px; color: var(--mute); }
+.port-sum .v.up { color: var(--win); }
+.port-sum .v.down { color: var(--danger); }
+.port-h { margin: 28px var(--pad) 0; font-size: 20px; line-height: 1.2; }
+#port-empty { margin: 16px var(--pad) 0; }
+#port-sub:empty { display: none; }
 .nav .cn.on { background: var(--s1); color: var(--text); border: 1px solid var(--edge); border-top-color: var(--edge-top); box-shadow: none; line-height: 38px; }
 .nav .cn.on:hover { background: var(--s2); }
 .mtop .cn { height: 36px; line-height: 36px; padding: 0 14px; font-size: 14px; }
@@ -455,8 +468,8 @@ a.bl:hover { background: var(--s2); }
 .bl .ck { width: 40px; height: 40px; }
 .bl .tx { flex: 1; min-width: 0; font-size: 14px; color: var(--mute); line-height: 1.35; }
 .bl .tx b { color: var(--text); font-weight: 600; }
-.bl .st { text-align: right; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.bl .st small { display: block; font-size: 12px; font-weight: 500; color: var(--mute); }
+.bl .st { text-align: right; font-size: 14px; font-weight: 600; white-space: nowrap; flex: 0 0 auto; max-width: 46%; }
+.bl .st small { display: block; font-size: 12px; font-weight: 500; color: var(--mute); white-space: normal; }
 .bl .st.won { color: var(--win); }
 .bl .st.lost { color: var(--mute); }
 
@@ -491,7 +504,11 @@ a.bl:hover { background: var(--s2); }
   .blist { margin-top: 24px; }
   .bl { padding: 16px 20px; gap: 16px; }
   .status-line { margin: 16px 0 0; }
-  body[data-view="bets"] .app { padding-bottom: 80px; }
+  body[data-view="portfolio"] .app, body[data-view="rules"] .app { padding-bottom: 80px; }
+  .pane-rules .about { padding-top: 32px; }
+  .port-sum { margin-top: 24px; }
+  .port-sum .row { padding: 16px 20px; }
+  .port-h { margin-top: 32px; }
 }
 
 .status-line .av { width: 24px; height: 24px; }
@@ -579,8 +596,8 @@ body[data-view="home"] .mtop-market { display: none; }
 body[data-view="home"] .tabs { display: flex; }
 body[data-view="home"] .app { padding-bottom: 104px; }
 body[data-view="home"] .aside { display: none; }
-.nav-link { font-weight: 600; font-size: 14px; color: var(--mute); padding: 0 12px; height: 40px; line-height: 40px; transition: color .15s ease; }
-.nav-link:hover { color: var(--text); }
+.nav-link { font-weight: 600; font-size: 14px; color: var(--mute); padding: 0 10px; height: 40px; line-height: 40px; white-space: nowrap; transition: color .15s ease; }
+.nav-link:hover, .nav-link.on { color: var(--text); }
 
 .x-link { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--mute); flex: 0 0 auto; }
 .x-link svg { width: 15px; height: 15px; display: block; }

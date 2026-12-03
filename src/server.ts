@@ -7,7 +7,7 @@ import { openDb, getMeta } from "./db.ts";
 import { makeEscrow, HttpError } from "./escrow/index.ts";
 import { issueNonce, verifySignIn, sessionWallet, endSession } from "./auth.ts";
 import { KOLS, laneLabel } from "./kols.ts";
-import { getMarket, openMarkets, listMarkets, marketDetail, myBets, placeBet, quoteBet, recentPaid, recentBuys, buyCounts, roundResult, fromUnits } from "./markets/service.ts";
+import { getMarket, openMarkets, listMarkets, marketDetail, myBets, portfolio, placeBet, quoteBet, recentPaid, recentBuys, buyCounts, roundResult, fromUnits } from "./markets/service.ts";
 import { Rpc } from "./watcher/rpc.ts";
 import { Watcher } from "./watcher/watcher.ts";
 import { ensureEligible } from "./gate/wallets.ts";
@@ -156,6 +156,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (M === "GET" && p === "/api/me/bets") {
     if (!wallet) throw new HttpError(401, "Connect your wallet first.");
     return send(res, 200, myBets(db, wallet));
+  }
+  if (M === "GET" && p === "/api/me/portfolio") {
+    if (!wallet) throw new HttpError(401, "Connect your wallet first.");
+    escrow.ensureAccount(wallet);
+    return send(res, 200, { wallet, balance: fromUnits(escrow.balance(wallet)), mode: escrow.mode, ...portfolio(db, wallet) });
   }
   if (M === "POST" && p === "/api/auth/nonce") {
     limit(req);
