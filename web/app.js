@@ -53,11 +53,16 @@
     var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg;
     document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
   }
+  function offlineErr() { var e = new Error("Betting is not open yet."); e.offline = true; return e; }
   async function api(path, opts) {
     opts = opts || {};
-    var r = await fetch(path, { method: opts.method || "GET", headers: opts.body ? { "content-type": "application/json" } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: "same-origin" });
-    var j = await r.json().catch(function () { return {}; });
-    if (!r.ok) { var e = new Error(j.error || "Something went wrong."); e.status = r.status; throw e; }
+    var r;
+    try {
+      r = await fetch(path, { method: opts.method || "GET", headers: opts.body ? { "content-type": "application/json" } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: "same-origin" });
+    } catch (e) { throw offlineErr(); }
+    var j = await r.json().catch(function () { return null; });
+    if (!j || j.offline) throw offlineErr();
+    if (!r.ok) { var err = new Error(j.error || "Something went wrong."); err.status = r.status; throw err; }
     return j;
   }
 
@@ -116,7 +121,7 @@
         if (after) after();
       } catch (ex) {
         b.querySelector("span").textContent = "Detected";
-        err.hidden = false; err.textContent = ex && ex.message ? ex.message : "Could not connect.";
+        err.hidden = false; err.textContent = (ex && ex.offline) ? "Betting is not open yet." : (ex && ex.message ? ex.message : "Could not connect.");
       }
     });
   }
@@ -145,7 +150,7 @@
       grid.innerHTML = st.markets.length ? st.markets.map(cardHtml).join("") :
         (st.q ? '<div class="empty"><b>No coin matches that.</b>Try a ticker or a KOL name.</div>' : '<div class="empty"><b>No open markets right now.</b>A market opens as soon as the next coin graduates. This page updates on its own.</div>');
       fillBars();
-    } catch (e) { grid.innerHTML = '<div class="empty"><b>Markets did not load.</b>' + esc(e.message) + '</div>'; }
+    } catch (e) { st.markets = []; grid.innerHTML = '<div class="empty"><b>Markets open soon.</b>The board fills once the first fresh coin is live. This page updates on its own.</div>'; }
     loadHeroSide();
   }
   async function loadHeroSide() {
@@ -339,7 +344,7 @@
       st.busy = false; await loadMarket(d.id, true);
     } catch (e) {
       st.busy = false; renderBet();
-      if (e.status === 401) walletSheet(); else toast(e.message);
+      if (e.status === 401) walletSheet(); else toast(e.offline ? "Betting is not open yet." : e.message);
     }
   });
 
@@ -351,7 +356,7 @@
       renderMarket();
       if (st.view === "won") renderWon();
     } catch (e) {
-      $("m-q").textContent = $("m-q2").textContent = e.status === 404 ? "This market does not exist." : "Market did not load.";
+      $("m-q").textContent = $("m-q2").textContent = e.offline ? "Markets open soon." : (e.status === 404 ? "This market does not exist." : "Market did not load.");
     }
   }
 
@@ -399,7 +404,7 @@
         var href = "#/market/" + esc(b.marketId) + (b.status === "open" ? "" : "/result/" + b.round);
         return '<a class="bl" href="' + href + '"><img class="ck" src="' + esc(b.image) + '" alt="" loading="lazy"><div class="tx"><b>' + money(b.amount) + '</b> on <b>' + esc(b.kol.name) + '</b> to buy ' + sym(b.symbol) + ' next<br>Round ' + b.round + ', ' + agoShort(b.placedAt) + '</div><div class="st ' + esc(b.status) + '">' + label + '<small>' + small + '</small></div></a>';
       }).join("");
-    } catch (e) { sub.textContent = e.message; }
+    } catch (e) { sub.textContent = e.offline ? "Betting is not open yet." : e.message; }
   }
 
   /* ---------- shared ---------- */

@@ -1,9 +1,10 @@
 /* Builds the static frontend into dist/ for a static host such as Netlify.
-   HTML gets the site.config.json slots filled. /api/*, /img/* and /config.js stay dynamic:
-   netlify.toml proxies them to the API server (npm start), which holds the ledger and runs the watcher. */
+   HTML gets the site.config.json slots filled. Until the API server is live, this write also
+   emits a static /config.js (defaults only, no env secrets, no price) and /offline.json so
+   /api/* does not fall through to the app shell. */
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ROOT, renderTemplate } from "../src/config.ts";
+import { ROOT, renderTemplate, site } from "../src/config.ts";
 
 const WEB = resolve(ROOT, "web");
 const OUT = resolve(ROOT, "dist");
@@ -25,4 +26,17 @@ function walk(dir: string) {
   }
 }
 walk(WEB);
-console.log(`dist/ ready: ${html} html, ${files} other files`);
+
+/* public defaults only: never read .env here, so a local build cannot leak RPC keys or a mint. */
+const pub = {
+  ...site,
+  feeBps: 200, feePct: 2,
+  feeSplitBps: { team: 6000, buybacks: 2000, winnersPot: 1000, marketing: 1000 },
+  escrowMode: "demo", wpmMint: null, minBet: 10, maxBet: 2500, marketWindowHours: 24,
+  demoStartBalance: 1000, betCutoffSeconds: 30, maxWalletRound: 5000, maxWalletSharePct: 40,
+  shareCapFloor: 500, minWalletAgeDays: 7, reviewAbove: 1500, minBuySol: 0.1, minBuyStable: 20,
+  maxRounds: 8, minMcapUsd: 20000, maxKeepAgeHours: 24, wpmPriceUsd: null, wpmPriceAt: null,
+};
+writeFileSync(join(OUT, "config.js"), `window.WPM_CONFIG = ${JSON.stringify(pub)};\n`);
+writeFileSync(join(OUT, "offline.json"), "{\n  \"offline\": true\n}\n");
+console.log(`dist/ ready: ${html} html, ${files} other files, config.js, offline.json`);

@@ -18,3 +18,4 @@ devnet-keys/
 **/target/
 **/.anchor/
 **/test-ledger/
+.netlify/

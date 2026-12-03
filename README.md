@@ -137,7 +137,7 @@ Netlify serves static files and short functions. It cannot hold the SQLite ledge
 
 **API and watcher:** one always-on Node 24 process (a small VPS, Fly.io or Railway) running `npm start` with a persistent disk for `data/`. Put it behind https, for example `api.walletpredictionmarket.com`. Set `SOLANA_RPC_URL` to a paid key.
 
-**Frontend:** Netlify, building from this repo. In `netlify.toml` replace `API_HOST` with the API host; `/api/*`, `/img/*` and `/config.js` are proxied to it so cookies stay first-party. Point `walletpredictionmarket.com` at Netlify.
+**Frontend:** Netlify, building from this repo. Until the API server is live, `/api/*` is not proxied and the page shows an empty board. Once the API is up, point the `/api/*` and `/img/*` redirects in `netlify.toml` at that host so cookies stay first-party. Point `walletpredictionmarket.com` at Netlify.
 
 The simpler alternative is skipping Netlify and pointing the domain at the API server, which already serves the site.
 
