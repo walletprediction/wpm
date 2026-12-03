@@ -59,6 +59,14 @@ test("hostile coin names and tickers are stored as inert text and cannot touch t
   assert.ok(JSON.stringify(marketDetail(db, MINT)).includes("symbol"));
 });
 
+test("the site token cannot be opened as a market", () => {
+  const db = openDb(":memory:");
+  assert.equal(createMarket(db, { mint: MINT, symbol: "WPM", name: "WPM", graduatedAt: Date.now(), source: "t" }), false);
+  assert.equal(createMarket(db, { mint: MINT, symbol: "$WPM", name: "Wallet Prediction Market", graduatedAt: Date.now(), source: "t" }), false);
+  assert.equal(getMarket(db, MINT), undefined);
+  assert.deepEqual(listMarkets(db, {}), []);
+});
+
 test("cleanLabel and safeImageUrl", () => {
   assert.equal(cleanLabel("  WARREN \n\t ", 24), "WARREN");
   assert.equal(cleanLabel(123, 24), "");

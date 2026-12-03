@@ -40,11 +40,17 @@ export type NewMarket = {
   graduatedAt: number; mcapUsd?: number | null; liqUsd?: number | null; source: string; openedAt?: number;
 };
 
+/* $WPM is the site token, never a market people can bet on. */
+export function isWpmCoin(symbol: string, mint?: string | null): boolean {
+  if (symbol.replace(/^\$/, "").trim().toUpperCase() === "WPM") return true;
+  return Boolean(config.wpmMint && mint && mint === config.wpmMint);
+}
+
 /* returns true when a new market was created. Anything that is not a real mint or ticker is refused. */
 export function createMarket(db: DB, m: NewMarket): boolean {
   if (!isSolanaAddress(m.mint)) return false;
   const symbol = cleanLabel(m.symbol, 24), name = cleanLabel(m.name, 64) || symbol;
-  if (!symbol || !Number.isFinite(m.graduatedAt)) return false;
+  if (!symbol || !Number.isFinite(m.graduatedAt) || isWpmCoin(symbol, m.mint)) return false;
   const now = Date.now();
   const opened = m.openedAt ?? Math.max(now, m.graduatedAt);
   return tx(db, () => {
@@ -171,6 +177,7 @@ export function listMarkets(db: DB, opts: { sort?: string; status?: string; q?: 
       ? db.prepare("select * from markets where id in (select market_id from rounds where status = 'settled') order by graduated_at desc limit 200").all()
       : db.prepare("select * from markets where status = ? order by graduated_at desc limit 200").all(status === "closed" ? "closed" : "open")) as MarketRow[];
   if (status === "open") rows = rows.filter((m) => !offFilterReason(m) && !m.quality_fail);
+  rows = rows.filter((m) => !isWpmCoin(m.symbol, m.id));
   const seen = buyCounts(db);
   let list = rows.map((m) => marketSummary(db, m, seen));
   const q = (opts.q ?? "").trim().toLowerCase().slice(0, 64);
@@ -187,7 +194,7 @@ function betView(b: BetRow & { round_no?: number }) {
 
 export function marketDetail(db: DB, id: string, wallet?: string | null) {
   const m = getMarket(db, id);
-  if (!m) throw new HttpError(404, "No market for that coin.");
+  if (!m || isWpmCoin(m.symbol, m.id)) throw new HttpError(404, "No market for that coin.");
   const summary = marketSummary(db, m);
   const round = summary.round;
   const p = poolsFor(db, round.id);
@@ -252,7 +259,7 @@ export function placeBet(db: DB, escrow: Escrow, wallet: string, id: string, kol
     assertMayBet(db, wallet); /* listed wallets, the block list, and the stored on chain verdict (see gate/wallets.ts) */
     if (q.inactiveKolIds(db).has(kol)) throw new HttpError(409, "That wallet is not in play right now.");
     const m = getMarket(db, id);
-    if (!m) throw new HttpError(404, "No market for that coin.");
+    if (!m || isWpmCoin(m.symbol, m.id)) throw new HttpError(404, "No market for that coin.");
     const now = Date.now();
     const round = currentRound(db, id);
     if (m.status !== "open" || !round || now >= round.closes_at) throw new HttpError(409, "This market is closed.");

@@ -16,6 +16,12 @@ test("qualityFail lets through a high-fee runner and a smaller one that clears t
   /* 2 SOL * $140 / $40k = 0.7%, above the 0.5% ratio, and above the 0.5 SOL floor */
   assert.ok((feesToMcap(small.feesSol, small.mcapUsd, SOL) ?? 0) >= 0.005);
   assert.equal(qualityFail(small, SOL), null);
+
+  /* 6.4 SOL of fees at a $200k cap is under the 0.5% ratio, but clears the 4 SOL floor */
+  assert.equal(qualityFail({
+    mint: "x", feesSol: 6.4, mcapUsd: 200000, liqUsd: 20000,
+    priceChange1h: 0, priceChange6h: 0, priceChange24h: 0, liqChange1h: 0, fetched: true,
+  }, SOL), null);
 });
 
 test("qualityFail rejects a high cap with almost no fees, a crash from a recent high, and draining liquidity", () => {

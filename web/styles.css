@@ -581,6 +581,13 @@ body[data-view="home"] .app { padding-bottom: 104px; }
 body[data-view="home"] .aside { display: none; }
 .nav-link { font-weight: 600; font-size: 14px; color: var(--mute); padding: 0 12px; height: 40px; line-height: 40px; transition: color .15s ease; }
 .nav-link:hover { color: var(--text); }
+
+.x-link { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--mute); flex: 0 0 auto; }
+.x-link svg { width: 15px; height: 15px; display: block; }
+.x-link:hover { color: var(--text); }
+.x-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lockup a.x-link { display: flex; }
+.mtop .x-link { margin-right: auto; }
 .land { display: grid; grid-template-columns: 1fr; gap: 40px; padding: 32px var(--pad) 0; }
 .land h1 { font-size: 44px; line-height: 1.02; text-wrap: balance; }
 .land h1 em { font-style: normal; color: var(--accent-text); }
@@ -659,12 +666,21 @@ body[data-view="home"] .aside { display: none; }
 .sample-card:hover { background: var(--s1); transform: none; }
 .sample-card .ck { width: 64px; height: 64px; background: #050B1F; }
 .sample-card .card-q { font-family: "Cabinet Grotesk", sans-serif; font-weight: 800; font-size: 26px; letter-spacing: -0.03em; line-height: 1.1; padding-top: 0; }
-.sample-card .card-round { font-size: 14px; margin-top: 6px; }
-.sample-card .rows { margin-top: 24px; gap: 12px; }
-.sample-card .orow .av { width: 40px; height: 40px; }
-.sample-card .orow .nm { font-size: 16px; }
-.sample-card .orow .pc { font-size: 14px; }
+.sample-card .card-round { font-size: 14px; margin-top: 6px; color: var(--mute); }
+.sample-chart { margin-top: 16px; padding: 12px 12px 8px; border-radius: var(--r-lg); background: var(--bg); border: 1px solid var(--edge); }
+.sample-chart .legend { margin-bottom: 4px; }
+.sample-chart .plot { min-height: 120px; margin-top: 4px; }
+.sample-chart .plot-label { font-family: "General Sans", sans-serif; font-weight: 600; font-size: 11px; fill: var(--mute); }
+.sample-card .mrows { margin-top: 8px; }
+.sample-card .orow { display: flex; align-items: center; gap: 10px; height: 48px; }
+.sample-card .orow + .orow { border-top: 1px solid var(--edge); }
+.sample-card .orow .av { width: 32px; height: 32px; }
+.sample-card .orow .nm { flex: 1; font-weight: 600; font-size: 15px; min-width: 0; }
+.sample-card .orow .pc { font-family: "Cabinet Grotesk", sans-serif; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; width: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.sample-card .orow .pc span { font-size: 13px; color: var(--mute); font-weight: 600; margin-left: 1px; }
+.exbtn { display: block; width: 84px; height: 32px; line-height: 32px; border-radius: var(--r-sm); background: var(--s3); color: var(--mute); font-weight: 600; font-size: 13px; text-align: center; pointer-events: none; user-select: none; }
 .sample-go { display: block; width: 100%; margin-top: 24px; height: 48px; line-height: 48px; text-align: center; padding: 0; }
+html[data-theme="light"] .sample-card .ck { background: #E8EBF6; }
 .wall { padding: 32px var(--pad) 0; }
 @media (min-width: 900px) {
   .land { grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; min-height: 0; padding-top: 48px; padding-bottom: 8px; }

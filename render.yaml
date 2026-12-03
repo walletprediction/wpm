@@ -40,7 +40,7 @@ services:
       - key: FEED_SKIP_SUS
         value: 0
       - key: FEED_MIN_FEES_SOL
-        value: 20
+        value: 4
       - key: FEED_MIN_FEES_TO_MCAP
         value: 0.005
       - key: FEED_MIN_FEES_SOL_FOR_RATIO

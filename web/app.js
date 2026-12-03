@@ -60,6 +60,7 @@
   function left(t) { var m = Math.max(0, Math.round((t - Date.now()) / 60000)); if (m < 60) return m + " min left"; var h = Math.floor(m / 60); return h + "h " + (m % 60) + "m left"; }
   function sym(s) { return "$" + esc(s); }
   function av(k, cls) { return '<img class="av ' + (cls || "") + '" src="/' + esc(k.pfp) + '" alt="' + esc(k.name) + '" loading="lazy">'; }
+  function notWpm(m) { return String(m.symbol || "").replace(/^\$/, "").toUpperCase() !== "WPM"; }
   function toast(msg) {
     var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg;
     document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
@@ -110,7 +111,7 @@
   function walletSheet(after) {
     var opts = window.WPMWallet.WALLETS.map(function (w) {
       var here = !!w.get();
-      var mark = '<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="' + w.color + '"/><text x="14" y="19" text-anchor="middle" font-family="General Sans, sans-serif" font-weight="600" font-size="14" fill="#050B1F">' + w.name.charAt(0) + '</text></svg>';
+      var mark = '<img src="/wallets/' + w.id + '.svg" alt="" width="28" height="28">';
       return '<button class="wopt" type="button" data-w="' + w.id + '">' + mark + w.name + '<span>' + (here ? "Detected" : "Open app") + '</span></button>';
     }).join("");
     var bg = openSheet('<h2 class="display">Connect wallet</h2><p>Sign one message to prove the wallet is yours. It is not a transaction and costs nothing.</p><div class="wopts">' + opts + '</div><p class="err" id="w-err" hidden></p>');
@@ -160,7 +161,7 @@
     var grid = $("grid");
     if (!st.markets.length) grid.innerHTML = '<div class="card hl sk"></div><div class="card hl sk"></div><div class="card hl sk"></div>';
     try {
-      st.markets = await api("/api/markets?sort=" + st.sort + "&q=" + encodeURIComponent(st.q));
+      st.markets = (await api("/api/markets?sort=" + st.sort + "&q=" + encodeURIComponent(st.q))).filter(notWpm);
       grid.innerHTML = st.markets.length ? st.markets.map(cardHtml).join("") :
         (st.q ? '<div class="empty"><b>No coin matches that.</b>Try a ticker or a KOL name.</div>' : '<div class="empty"><b>No open markets right now.</b>A market opens as soon as the next coin graduates. This page updates on its own.</div>');
       fillBars();
@@ -186,6 +187,97 @@
   }
 
   /* ---------- landing ---------- */
+  /* illustrative $WPM showcase only: not a market, not fetched, not bettable */
+  var SAMPLE = [
+    { id: "cupseyy", name: "Cupsey", pfp: "pfps/Cupseyy.jpg", base: [28, 26, 30, 33, 36, 34, 40, 43, 47, 50, 53, 55, 57, 58, 59, 60] },
+    { id: "cented7", name: "Cented", pfp: "pfps/Cented7.jpg", base: [30, 31, 29, 28, 27, 29, 26, 25, 26, 24, 25, 24, 23, 24, 23, 23] },
+    { id: "dior100x", name: "Dior", pfp: "pfps/Dior100x.jpg", base: [22, 21, 20, 21, 19, 20, 18, 19, 18, 17, 18, 17, 17, 16, 17, 17] }
+  ];
+  var sampleKick = 0, sampleRo, sampleDrawn;
+  function sampleKol(row) {
+    var k = (land.kols || []).filter(function (x) { return x.id === row.id; })[0];
+    return k ? { id: k.id, name: k.name, pfp: k.pfp } : { id: row.id, name: row.name, pfp: row.pfp };
+  }
+  function samplePcts(t) {
+    var w = Math.sin((t || 0) / 4200) * 1.1;
+    var a = SAMPLE[0].base[SAMPLE[0].base.length - 1] + w;
+    var b = SAMPLE[1].base[SAMPLE[1].base.length - 1] - w * 0.6;
+    var c = SAMPLE[2].base[SAMPLE[2].base.length - 1] - w * 0.4;
+    return [a, b, c];
+  }
+  function paintExample() {
+    var rows = $("sample-rows"), leg = $("sample-legend");
+    if (!rows || !leg) return;
+    var pcts = samplePcts(0);
+    var colors = COL();
+    leg.innerHTML = SAMPLE.map(function (row, i) {
+      return '<span class="lg"><i style="background:' + colors[i] + '"></i><b>' + esc(sampleKol(row).name) + '</b> ' + Math.round(pcts[i]) + '%</span>';
+    }).join("");
+    rows.innerHTML = SAMPLE.map(function (row, i) {
+      var k = sampleKol(row);
+      return '<div class="orow">' + av(k) + '<div class="nm">' + esc(k.name) + '</div><div class="pc">' + Math.round(pcts[i]) + '<span>%</span></div><span class="exbtn" aria-disabled="true">Example</span></div>';
+    }).join("");
+    drawSampleChart(0);
+    if (!sampleRo && typeof ResizeObserver !== "undefined") {
+      sampleRo = new ResizeObserver(function () { drawSampleChart(sampleKick); });
+      if ($("sample-plot")) sampleRo.observe($("sample-plot"));
+    }
+    if (!sampleDrawn) {
+      sampleDrawn = true;
+      var reduce = false;
+      try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+      if (!reduce) {
+        var step = function (now) {
+          sampleKick = now;
+          var shown = document.body.getAttribute("data-view") === "home";
+          if (shown) {
+            var cur = samplePcts(now);
+            if (leg) leg.innerHTML = SAMPLE.map(function (row, i) {
+              return '<span class="lg"><i style="background:' + COL()[i] + '"></i><b>' + esc(sampleKol(row).name) + '</b> ' + Math.round(cur[i]) + '%</span>';
+            }).join("");
+            if (rows) rows.querySelectorAll(".pc").forEach(function (el, i) {
+              el.innerHTML = Math.round(cur[i]) + "<span>%</span>";
+            });
+            drawSampleChart(now);
+          }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }
+    }
+  }
+  function drawSampleChart(t) {
+    var host = $("sample-plot"); if (!host) return;
+    var W = Math.round(host.clientWidth || 340), H = Math.max(120, Math.round(W * 0.36));
+    var colors = COL();
+    var padR = 32, padT = 16, padB = 6, w = W - padR, h = H - padT - padB, ymax = 80, out = "";
+    var drift = Math.sin((t || 0) / 4200) * 1.1;
+    for (var g = 0; g <= 4; g++) {
+      var y = Math.round(padT + h - (h * g / 4)) + 0.5;
+      out += '<line x1="0" x2="' + w + '" y1="' + y + '" y2="' + y + '" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges"/>';
+      out += '<text x="' + (W - 2) + '" y="' + (y + 3) + '" text-anchor="end">' + Math.round(ymax * g / 4) + '%</text>';
+    }
+    out += '<text class="plot-label" x="0" y="12">Example</text>';
+    SAMPLE.forEach(function (row, i) {
+      var pts = row.base.slice();
+      var last = pts.length - 1;
+      var shift = i === 0 ? drift : i === 1 ? -drift * 0.6 : -drift * 0.4;
+      pts[last] = pts[last] + shift;
+      if (last > 1) pts[last - 1] = pts[last - 1] + shift * 0.5;
+      var dd = "", py = null, px = null;
+      pts.forEach(function (v, k) {
+        var x = (w * k / (pts.length - 1)).toFixed(1);
+        var yy = (padT + h - h * Math.max(0, Math.min(ymax, v)) / ymax).toFixed(1);
+        if (k === 0) dd += "M" + x + " " + yy;
+        else dd += "L" + x + " " + yy;
+        py = yy; px = x;
+      });
+      out += '<path d="' + dd + '" fill="none" stroke="' + colors[i] + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      out += '<circle cx="' + px + '" cy="' + py + '" r="3.5" fill="' + colors[i] + '"/>';
+    });
+    host.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Example odds for who buys $WPM next">' + out + '</svg>';
+  }
+
   var land = { kols: null, pick: null };
   function shortAddr(w) { return w.slice(0, 4) + "..." + w.slice(-4); }
   function whoHtml(k) {
@@ -202,16 +294,7 @@
     var wall = $("wall"), ks = land.kols; if (!wall || !ks || !ks.length) { if (wall) wall.innerHTML = ""; return; }
     var kc = $("kol-count"); if (kc) kc.textContent = ks.length;
     var k = ks.filter(function (x) { return x.id === land.pick; })[0] || ks[0];
-    var sample = $("sample-rows");
-    if (sample) {
-      var prefer = ["cented7", "cupseyy", "dior100x"];
-      var shown = prefer.map(function (id) { return ks.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
-      ks.forEach(function (x) { if (shown.length < 3 && shown.every(function (y) { return y.id !== x.id; })) shown.push(x); });
-      sample.innerHTML = shown.slice(0, 3).map(function (row) {
-        return '<div class="orow">' + av(row) + '<div class="mid"><span class="nm">' + esc(row.name) + '</span><span class="bar" aria-hidden="true"><i data-w="0"></i></span></div><span class="pc idle">open</span></div>';
-      }).join("");
-      if (typeof fillBars === "function") fillBars();
-    }
+    paintExample();
     wall.innerHTML = '<p class="wall-t">Watching ' + ks.length + ' wallets. Tap a face.</p>' +
       '<div class="faces-grid" role="list">' + ks.map(function (x) {
         return '<button class="face' + (x.id === k.id ? " on" : "") + '" type="button" role="listitem" data-k="' + esc(x.id) + '" aria-label="' + esc(x.name) + '">' + av(x) + '</button>';
@@ -226,7 +309,7 @@
     }
     paintWall();
     try {
-      var ms = await api("/api/markets?sort=new");
+      var ms = (await api("/api/markets?sort=new")).filter(notWpm);
       st.markets = ms;
       $("land-live").textContent = ms.length ? ms.length + (ms.length === 1 ? " fresh coin is open right now. " : " fresh coins are open right now. ") + "Every one is at least $" + fmt(CFG.minMcapUsd || 20000) + " market cap." : "";
       $("rail").hidden = !ms.length;
@@ -567,6 +650,7 @@
       b.setAttribute("aria-label", t === "light" ? "Switch to night mode" : "Switch to light mode");
     });
     if (st.view === "market" || st.view === "won") drawChart();
+    drawSampleChart(sampleKick);
   }
   all("[data-theme-toggle]").forEach(function (b) {
     b.addEventListener("click", function () { setTheme(theme() === "light" ? "night" : "light"); });

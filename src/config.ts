@@ -63,7 +63,7 @@ export const config = {
     /* a full board gives a slot to a better coin by evicting the weakest market that has no bets in its round */
     evictLiqRatio: num("FEED_EVICT_LIQ_RATIO", 1.5),
     /* real-coin quality. fees are Jupiter baseAsset.fees, in SOL, a proxy for global fees paid. */
-    minFeesSol: num("FEED_MIN_FEES_SOL", 20),
+    minFeesSol: num("FEED_MIN_FEES_SOL", 4),
     /* alternative path for a smaller organic runner: fees/mcap (USD) at least this, and at least minFeesSolForRatio SOL of fees */
     minFeesToMcap: num("FEED_MIN_FEES_TO_MCAP", 0.005),
     minFeesSolForRatio: num("FEED_MIN_FEES_SOL_FOR_RATIO", 0.5),
