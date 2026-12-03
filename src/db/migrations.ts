@@ -346,11 +346,22 @@ function m4Gate(db: DB) {
 }
 
 export type Migration = { version: number; name: string; up: (db: DB) => void };
+function m5Quality(db: DB) {
+  addCol(db, "markets", "fees_sol", "real");
+  addCol(db, "markets", "fees_to_mcap", "real");
+  addCol(db, "markets", "price_change_1h", "real");
+  addCol(db, "markets", "price_change_24h", "real");
+  addCol(db, "markets", "liq_change_1h", "real");
+  addCol(db, "markets", "quality_fail", "text");
+  addCol(db, "markets", "quality_at", "integer");
+}
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: "baseline schema and rounds", up: m1Baseline },
   { version: 2, name: "settlement guards, ties, minimum buy size", up: m2Guards },
   { version: 3, name: "kols, coins, settlements, round history, on chain links", up: m3Directory },
   { version: 4, name: "wallet checks, blocks, payout holds", up: m4Gate },
+  { version: 5, name: "real-coin quality fields", up: m5Quality },
 ];
 export const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

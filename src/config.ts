@@ -62,6 +62,17 @@ export const config = {
     minVolume24hUsd: num("FEED_MIN_VOL24H_USD", 5000),
     /* a full board gives a slot to a better coin by evicting the weakest market that has no bets in its round */
     evictLiqRatio: num("FEED_EVICT_LIQ_RATIO", 1.5),
+    /* real-coin quality. fees are Jupiter baseAsset.fees, in SOL, a proxy for global fees paid. */
+    minFeesSol: num("FEED_MIN_FEES_SOL", 20),
+    /* alternative path for a smaller organic runner: fees/mcap (USD) at least this, and at least minFeesSolForRatio SOL of fees */
+    minFeesToMcap: num("FEED_MIN_FEES_TO_MCAP", 0.005),
+    minFeesSolForRatio: num("FEED_MIN_FEES_SOL_FOR_RATIO", 0.5),
+    /* reject a chart down this far from its 6h or 24h high (percent) */
+    maxDrawdownPct: num("FEED_MAX_DRAWDOWN_PCT", 70),
+    /* reject a market-cap (price) collapse this far in the last hour (percent) */
+    maxHourDropPct: num("FEED_MAX_HOUR_DROP_PCT", 50),
+    /* reject liquidity draining this far in the last hour (percent) */
+    maxHourLiqDropPct: num("FEED_MAX_HOUR_LIQ_DROP_PCT", 40),
   },
   marketWindowHours: num("MARKET_WINDOW_HOURS", 24),
   /* a coin stops being a market after this many settled rounds, so slots keep turning over */

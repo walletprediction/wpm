@@ -6,6 +6,7 @@
 <title>%NAME% | bet on which wallet buys next</title>
 <meta name="description" content="%TAGLINE% Pick which KOL wallet buys a freshly graduated Solana coin next. Every round settles on a real buy. %PAYLINE%">
 <meta name="theme-color" content="#050B1F">
+<script>(function(){try{if(localStorage.getItem("wpm-theme")==="light"){document.documentElement.setAttribute("data-theme","light");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#F3F5FB");}}catch(e){}})();</script>
 <link rel="canonical" href="https://%DOMAIN%/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="%NAME%">
@@ -31,20 +32,22 @@
 
 <div class="app">
   <header class="nav">
-    <div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a>
+    <div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a>
     <div class="bname">Wallet Prediction Market</div></div>
     <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search graduated coins" autocomplete="off" spellcheck="false" aria-label="Search graduated coins"></label>
     <div class="nav-right">
       <a class="nav-link" href="#/markets">Markets</a>
-      <div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div>
+      <button class="theme" type="button" data-theme-toggle>Light</button>
+      <div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div>
       <button class="cn" type="button" data-connect>Connect wallet</button>
     </div>
   </header>
 
-  <div class="mtop mtop-list"><div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a></div><div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div><button class="cn" type="button" data-connect data-mobile-connect>Connect</button></div>
+  <div class="mtop mtop-list"><div class="lockup"><a href="#/" aria-label="Home"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg></a></div><div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div><button class="theme" type="button" data-theme-toggle>Light</button><button class="cn" type="button" data-connect data-mobile-connect>Connect</button></div>
   <div class="mtop mtop-market">
     <button class="back" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Coins</button>
     <div class="tkr" id="m-tkr"></div>
+    <button class="theme" type="button" data-theme-toggle>Light</button>
   </div>
 
   <main class="pane-home">
@@ -55,12 +58,26 @@
         <p class="how">A coin graduates on Solana and gets a market here. You pick the KOL wallet you think buys it next. The first real buy by a watched wallet settles the round, and the people on that wallet split the pot.</p>
         <div class="land-cta">
           <a class="go" href="#/markets">See markets</a>
-          <a class="gh" href="%GITHUB_URL%" rel="noopener" target="_blank">Read the code on GitHub</a>
         </div>
         <p class="land-live" id="land-live"></p>
       </div>
-      <div class="wall" id="wall" aria-label="Watched wallets"></div>
+      <aside class="sample" aria-label="Example market">
+        <p class="sample-k">Example. Opens at launch.</p>
+        <div class="card hl sample-card">
+          <div class="card-head">
+            <img class="ck" src="/pfp.png" alt="$WPM" width="64" height="64">
+            <div class="card-t">
+              <div class="card-q">Who buys $WPM next?</div>
+              <div class="card-round">Opens at launch</div>
+            </div>
+          </div>
+          <div class="rows" id="sample-rows"></div>
+          <div class="card-foot"><span>No bets. This is an example.</span><span>Opens at launch</span></div>
+          <a class="go sample-go" href="#/markets">See live markets</a>
+        </div>
+      </aside>
     </section>
+    <div class="wall" id="wall" aria-label="Watched wallets"></div>
     <section class="rail" id="rail" hidden>
       <div class="rail-head"><h2 class="display">Open now</h2><a href="#/markets">All markets</a></div>
       <div class="rail-row" id="rail-row"></div>
@@ -98,7 +115,7 @@
         <p><b>Rounds.</b> The earliest buy by a listed wallet settles the round. Wallets that already bought are marked Already in and are left out of later rounds.</p>
         <p><b>Same slot, both win.</b> The order of two buys inside one slot cannot be proven, so if two listed wallets buy in the same slot they both win, and their bettors split the pool together.</p>
         <p><b>Late bets are refunded.</b> A bet placed in the last <span data-cfg="betCutoffSeconds">30</span> seconds before the settling buy, or after it, gets its stake back, so nobody can bet on a buy they watched land. So does a bet on a wallet that had already bought.</p>
-        <p><b>Bet limits.</b> A bet is <span data-cfg="minBet">10</span> to <span data-cfg="maxBet">2,500</span> $WPM. One wallet can stake <span data-cfg="maxWalletRound">5,000</span> $WPM in a round, and once it is past <span data-cfg="shareCapFloor">500</span> it cannot hold more than <span data-cfg="maxWalletSharePct">40</span>% of the pool.</p>
+        <p><b>Bet limits.</b> A bet is <span data-cfg="minBet">10</span> to <span data-cfg="maxBet">2,500</span> $WPM<span data-usd-of="maxBet"></span>. One wallet can stake <span data-cfg="maxWalletRound">5,000</span> $WPM<span data-usd-of="maxWalletRound"></span> in a round, and once it is past <span data-cfg="shareCapFloor">500</span> it cannot hold more than <span data-cfg="maxWalletSharePct">40</span>% of the pool.</p>
         <p><b>No buy, no loss.</b> If nobody picked the winner, every stake in that round is refunded. If no listed wallet buys within <span data-window>24</span> hours of a round opening, the round is refunded and the market closes. It also closes when every listed wallet has bought, after <span data-cfg="maxRounds">8</span> rounds, when the coin stops trading, or when it stops passing our market filters.</p>
         <p><b>Who can bet.</b> Listed wallets cannot bet. A wallet needs at least <span data-cfg="minWalletAgeDays">7</span> days of history before its first bet.</p>
         <p><b>Payout checks.</b> A large or unusual win can be held and checked before it is released. If it clears it is paid in full. If it does not, the stake is refunded.</p>
@@ -193,10 +210,9 @@
   </main>
 
   <footer class="foot">
-    <div class="lockup"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span>%DOMAIN%</span></div>
+    <div class="lockup"><svg class="logo" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WPM" focusable="false"><circle cx="151" cy="151" r="151" fill="var(--logo-disc)"/><circle cx="354" cy="151" r="151" fill="var(--logo-disc)"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span>%DOMAIN%</span></div>
     <nav>
       <a href="%X_URL%" rel="noopener" target="_blank">@%X_HANDLE%</a>
-      <a href="%GITHUB_URL%" rel="noopener" target="_blank">GitHub</a>
       <a href="#how">How it works</a>
     </nav>
     <p class="legal">$WPM is a meme coin and these markets are a game. Nothing here is financial advice and nothing is guaranteed. Only bet what you are fine losing.</p>

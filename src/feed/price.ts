@@ -105,10 +105,22 @@ function shortAmt(n: number): string {
   return Math.floor(n).toLocaleString("en-US");
 }
 
-/* "250 $WPM" or "250 $WPM ($12.40)" when a live price exists. Never invents a USD figure. */
+/* "about $12.40" when a live price exists. Never invents a USD figure. */
+export function aboutUsd(amount: number, priceUsd: number | null): string {
+  if (priceUsd == null || !Number.isFinite(priceUsd) || priceUsd <= 0 || !Number.isFinite(amount)) return "";
+  const u = formatUsd(amount * priceUsd);
+  return u ? "about " + u : "";
+}
+
+/* shown next to an amount in the UI. No mint means no number, just the launch note. */
+export function usdHint(amount: number, priceUsd: number | null, mintSet: boolean): string {
+  if (!mintSet) return "USD shows at launch";
+  return aboutUsd(amount, priceUsd);
+}
+
+/* "250 $WPM" or "250 $WPM (about $12.40)" when a live price exists. Never invents a USD figure. */
 export function wpmWithUsd(amount: number, priceUsd: number | null, compact = false): string {
   const body = (compact ? shortAmt(amount) : Math.floor(amount).toLocaleString("en-US")) + " $WPM";
-  if (priceUsd == null || !Number.isFinite(priceUsd) || priceUsd <= 0 || !Number.isFinite(amount)) return body;
-  const u = formatUsd(amount * priceUsd);
+  const u = aboutUsd(amount, priceUsd);
   return u ? `${body} (${u})` : body;
 }

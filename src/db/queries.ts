@@ -11,6 +11,8 @@ import type { DB } from "../db.ts";
 export type MarketRow = {
   id: string; symbol: string; name: string; image_url: string | null; launchpad: string | null; pool: string | null;
   graduated_at: number; opened_at: number; closes_at: number; mcap_usd: number | null; liq_usd: number | null; vol24_usd?: number | null;
+  fees_sol?: number | null; fees_to_mcap?: number | null; price_change_1h?: number | null; price_change_24h?: number | null; liq_change_1h?: number | null;
+  quality_fail?: string | null; quality_at?: number | null;
   status: "open" | "closed"; void_reason: string | null; closed_at: number | null; source: string | null; created_at: number; token_program?: string | null;
 };
 export type RoundRow = {

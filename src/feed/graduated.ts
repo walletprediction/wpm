@@ -11,6 +11,7 @@ import { config } from "../config.ts";
 export type Graduated = {
   mint: string; symbol: string; name: string; image: string | null; launchpad: string | null;
   pool: string | null; graduatedAt: number; mcapUsd: number | null; liqUsd: number | null; source: string; sus?: boolean;
+  feesSol?: number | null; priceChange1h?: number | null; priceChange6h?: number | null; priceChange24h?: number | null; liqChange1h?: number | null;
 };
 
 const UA = { "user-agent": "wpm-feed/1.0", accept: "application/json" };
@@ -31,6 +32,11 @@ export async function fromJupiter(): Promise<Graduated[]> {
       launchpad: b.launchpad ?? null, pool: b.graduatedPool ?? p.id ?? null,
       graduatedAt: Date.parse(b.graduatedAt ?? p.createdAt), mcapUsd: b.mcap ?? b.fdv ?? null, liqUsd: p.liquidity ?? b.liquidity ?? null,
       source: "jupiter", sus: !!b.audit?.isSus,
+      feesSol: Number.isFinite(Number(b.fees)) ? Number(b.fees) : null,
+      priceChange1h: Number.isFinite(Number(b.stats1h?.priceChange)) ? Number(b.stats1h.priceChange) : null,
+      priceChange6h: Number.isFinite(Number(b.stats6h?.priceChange)) ? Number(b.stats6h.priceChange) : null,
+      priceChange24h: Number.isFinite(Number(b.stats24h?.priceChange)) ? Number(b.stats24h.priceChange) : null,
+      liqChange1h: Number.isFinite(Number(b.stats1h?.liquidityChange)) ? Number(b.stats1h.liquidityChange) : null,
     } as Graduated;
   }).filter((g: Graduated) => g.mint && g.symbol && Number.isFinite(g.graduatedAt));
 }

@@ -63,6 +63,29 @@ export function updateMarketStats(db: DB, mint: string, mcap: number | null, liq
   db.prepare("update markets set mcap_usd = coalesce(?, mcap_usd), liq_usd = coalesce(?, liq_usd), vol24_usd = coalesce(?, vol24_usd) where id = ?").run(mcap, liq, vol24, mint);
 }
 
+export function updateMarketQuality(db: DB, mint: string, row: {
+  feesSol: number | null; feesToMcap: number | null; priceChange1h: number | null; priceChange24h: number | null;
+  liqChange1h: number | null; fail: string | null;
+}) {
+  db.prepare(`update markets set fees_sol = ?, fees_to_mcap = ?, price_change_1h = ?, price_change_24h = ?,
+    liq_change_1h = ?, quality_fail = ?, quality_at = ? where id = ?`).run(
+    row.feesSol, row.feesToMcap, row.priceChange1h, row.priceChange24h, row.liqChange1h, row.fail, Date.now(), mint);
+}
+
+function hasOpenBets(db: DB, marketId: string): boolean {
+  const n = (db.prepare(`select count(*) n from bets b join rounds r on r.id = b.round_id where r.market_id = ? and r.status = 'open'`).get(marketId) as { n: number }).n;
+  return n > 0;
+}
+
+/* a failed quality check refunds and closes when people have bet; otherwise the market is only hidden and can come back */
+export function applyQualityFail(db: DB, escrow: Escrow, m: MarketRow, reason: string): "closed" | "hidden" {
+  if (hasOpenBets(db, m.id)) {
+    closeMarket(db, escrow, m.id, reason);
+    return "closed";
+  }
+  return "hidden";
+}
+
 import { getMarket, openMarkets, currentRound, getRound, latestFinishedRound, buyersOf } from "../db/queries.ts";
 export { getMarket, openMarkets, currentRound, getRound, latestFinishedRound, buyersOf };
 
@@ -146,7 +169,7 @@ export function listMarkets(db: DB, opts: { sort?: string; status?: string; q?: 
     : status === "settled"
       ? db.prepare("select * from markets where id in (select market_id from rounds where status = 'settled') order by graduated_at desc limit 200").all()
       : db.prepare("select * from markets where status = ? order by graduated_at desc limit 200").all(status === "closed" ? "closed" : "open")) as MarketRow[];
-  if (status === "open") rows = rows.filter((m) => !offFilterReason(m));
+  if (status === "open") rows = rows.filter((m) => !offFilterReason(m) && !m.quality_fail);
   const seen = buyCounts(db);
   let list = rows.map((m) => marketSummary(db, m, seen));
   const q = (opts.q ?? "").trim().toLowerCase().slice(0, 64);

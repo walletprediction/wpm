@@ -22,19 +22,30 @@
     return "<$0.0001";
   }
   function usdOf(n) { var p = px(); return p == null ? "" : formatUsd(n * p); }
+  function about(n) { var u = usdOf(n); return u ? "about " + u : ""; }
   function money(n, compact) {
     var a = (compact ? short(n) : fmt(n)) + " $WPM";
-    var u = usdOf(n);
+    var u = about(n);
     return u ? a + " (" + u + ")" : a;
   }
   function paintPrice() {
     all("#quick button").forEach(function (b) {
       var a = +b.getAttribute("data-a");
-      var u = usdOf(a);
+      var u = about(a);
       b.innerHTML = u ? a + '<span class="qu">' + u + "</span>" : String(a);
     });
     var el = $("amt-usd");
-    if (el) { var u = usdOf(st.amount); el.textContent = u ? "(" + u + ")" : ""; el.hidden = !u; }
+    if (el) {
+      var u = about(st.amount);
+      if (u) { el.textContent = u; el.hidden = false; }
+      else if (!CFG.wpmMint) { el.textContent = "USD shows at launch"; el.hidden = false; }
+      else { el.textContent = ""; el.hidden = true; }
+    }
+    all("[data-usd-of]").forEach(function (n) {
+      var v = Number(CFG[n.getAttribute("data-usd-of")]);
+      var u = about(v);
+      n.textContent = u ? " (" + u + ")" : "";
+    });
   }
   function pct(p) { return Math.round(p * 100); }
   function ago(t) {
@@ -77,7 +88,7 @@
     var on = !!(st.me && st.me.wallet);
     all("[data-bal]").forEach(function (el) { el.hidden = !on; });
     all("[data-bal-amt]").forEach(function (el) { el.textContent = on ? fmt(st.me.balance) : "0"; });
-    all("[data-bal-usd]").forEach(function (el) { var u = on ? usdOf(st.me.balance) : ""; el.textContent = u ? "(" + u + ")" : ""; el.hidden = !u; });
+    all("[data-bal-usd]").forEach(function (el) { var u = on ? about(st.me.balance) : ""; el.textContent = u; el.hidden = !u; });
     all("[data-connect]").forEach(function (el) {
       var mob = el.hasAttribute("data-mobile-connect");
       el.hidden = mob && on;
@@ -191,6 +202,16 @@
     var wall = $("wall"), ks = land.kols; if (!wall || !ks || !ks.length) { if (wall) wall.innerHTML = ""; return; }
     var kc = $("kol-count"); if (kc) kc.textContent = ks.length;
     var k = ks.filter(function (x) { return x.id === land.pick; })[0] || ks[0];
+    var sample = $("sample-rows");
+    if (sample) {
+      var prefer = ["cented7", "cupseyy", "dior100x"];
+      var shown = prefer.map(function (id) { return ks.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+      ks.forEach(function (x) { if (shown.length < 3 && shown.every(function (y) { return y.id !== x.id; })) shown.push(x); });
+      sample.innerHTML = shown.slice(0, 3).map(function (row) {
+        return '<div class="orow">' + av(row) + '<div class="mid"><span class="nm">' + esc(row.name) + '</span><span class="bar" aria-hidden="true"><i data-w="0"></i></span></div><span class="pc idle">open</span></div>';
+      }).join("");
+      if (typeof fillBars === "function") fillBars();
+    }
     wall.innerHTML = '<p class="wall-t">Watching ' + ks.length + ' wallets. Tap a face.</p>' +
       '<div class="faces-grid" role="list">' + ks.map(function (x) {
         return '<button class="face' + (x.id === k.id ? " on" : "") + '" type="button" role="listitem" data-k="' + esc(x.id) + '" aria-label="' + esc(x.name) + '">' + av(x) + '</button>';
@@ -240,41 +261,57 @@
   });
 
   /* ---------- chart ---------- */
-  var COL = ["#4C6FFF", "#FFFFFF", "#8A98B8"];
+  function COL() {
+    return document.documentElement.getAttribute("data-theme") === "light" ? ["#3D5EF0", "#0B1228", "#5C6884"] : ["#4C6FFF", "#FFFFFF", "#8A98B8"];
+  }
   var RANGE = { "1H": 3600e3, "6H": 6 * 3600e3, "1D": 24 * 3600e3, "All": Infinity };
   function drawChart() {
     var d = st.detail; if (!d) return;
-    var host = $("plot"), W = Math.round(host.clientWidth || 340), H = Math.round(W * (W > 500 ? 0.32 : 0.40));
+    var host = $("plot"); if (!host) return;
+    var W = Math.round(host.clientWidth || 340), H = Math.round(W * (W > 500 ? 0.32 : 0.40));
     var now = Date.now(), from = Math.max(d.openedAt, now - RANGE[st.range]);
     if (d.status !== "open" && d.closedAt) now = Math.max(d.closedAt, from + 1);
-    var tops = d.top.slice(0, 3);
-    var series = tops.map(function (_, i) {
-      var pts = [], before = 0;
-      d.history.forEach(function (h) { if (h.t < from) before = h.pct[i]; else pts.push([h.t, h.pct[i] * 100]); });
-      pts.unshift([from, before * 100]);
-      var last = pts[pts.length - 1][1]; pts.push([now, last]);
-      return pts;
-    });
-    var mx = 0; series.forEach(function (s) { s.forEach(function (p) { if (p[1] > mx) mx = p[1]; }); });
-    var ymax = Math.min(100, Math.max(20, Math.ceil((mx + 4) / 20) * 20));
+    var colors = COL();
+    var empty = !(d.history && d.history.length);
+    var ymax = 100;
     var padR = 32, padT = 8, padB = 4, w = W - padR, h = H - padT - padB, out = "";
     for (var g = 0; g <= 4; g++) {
       var y = Math.round(padT + h - (h * g / 4)) + 0.5;
-      out += '<line x1="0" x2="' + w + '" y1="' + y + '" y2="' + y + '" stroke="rgba(255,255,255,0.12)" stroke-width="1" shape-rendering="crispEdges"/>';
+      out += '<line x1="0" x2="' + w + '" y1="' + y + '" y2="' + y + '" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges"/>';
       out += '<text x="' + (W - 2) + '" y="' + (y + 3) + '" text-anchor="end">' + Math.round(ymax * g / 4) + '%</text>';
     }
-    var span = Math.max(1, now - from);
-    series.forEach(function (s, i) {
-      var dd = "", py = null;
-      s.forEach(function (p, k) {
-        var x = (w * (p[0] - from) / span).toFixed(1), yy = (padT + h - h * p[1] / ymax).toFixed(1);
-        if (k === 0) dd += "M" + x + " " + yy; else { dd += "L" + x + " " + py + "L" + x + " " + yy; }
-        py = yy;
+    if (empty) {
+      out += '<text class="plot-note" x="' + (w / 2).toFixed(1) + '" y="' + (padT + h / 2).toFixed(1) + '" text-anchor="middle">No bets yet</text>';
+    } else {
+      var tops = d.top.slice(0, 3);
+      var series = tops.map(function (_, i) {
+        var pts = [], before = 0;
+        d.history.forEach(function (h) { if (h.t < from) before = h.pct[i]; else pts.push([h.t, h.pct[i] * 100]); });
+        pts.unshift([from, before * 100]);
+        var last = pts[pts.length - 1][1]; pts.push([now, last]);
+        return pts;
       });
-      out += '<path d="' + dd + '" fill="none" stroke="' + COL[i] + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
-      out += '<circle cx="' + w + '" cy="' + py + '" r="3" fill="' + COL[i] + '"/>';
-    });
-    host.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Odds over time">' + out + '</svg>';
+      var mx = 0; series.forEach(function (s) { s.forEach(function (p) { if (p[1] > mx) mx = p[1]; }); });
+      ymax = Math.min(100, Math.max(20, Math.ceil((mx + 4) / 20) * 20));
+      out = "";
+      for (var g2 = 0; g2 <= 4; g2++) {
+        var y2 = Math.round(padT + h - (h * g2 / 4)) + 0.5;
+        out += '<line x1="0" x2="' + w + '" y1="' + y2 + '" y2="' + y2 + '" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges"/>';
+        out += '<text x="' + (W - 2) + '" y="' + (y2 + 3) + '" text-anchor="end">' + Math.round(ymax * g2 / 4) + '%</text>';
+      }
+      var span = Math.max(1, now - from);
+      series.forEach(function (s, i) {
+        var dd = "", py = null;
+        s.forEach(function (pt, k) {
+          var x = (w * (pt[0] - from) / span).toFixed(1), yy = (padT + h - h * pt[1] / ymax).toFixed(1);
+          if (k === 0) dd += "M" + x + " " + yy; else { dd += "L" + x + " " + py + "L" + x + " " + yy; }
+          py = yy;
+        });
+        out += '<path d="' + dd + '" fill="none" stroke="' + colors[i] + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+        out += '<circle cx="' + w + '" cy="' + py + '" r="3" fill="' + colors[i] + '"/>';
+      });
+    }
+    host.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (empty ? "No bets yet" : "Odds over time") + '">' + out + '</svg>';
   }
   $("range").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
@@ -305,15 +342,15 @@
     if (!open) s = '<div class="status-line"><span>' + esc(d.closeReason || "This market is closed.") + '</span></div>';
     else s = '<div class="status-line"><span>Round ' + d.round.number + ' is open, <b>' + left(d.closesAt) + '</b>. ' + d.bettors + (d.bettors === 1 ? " bettor" : " bettors") + ' so far.</span></div>';
     $("m-status").innerHTML = s;
-    $("chart-sec").hidden = empty;
+    $("chart-sec").hidden = false;
     $("outs").classList.toggle("empty", empty);
-    $("legend").innerHTML = d.top.slice(0, 3).map(function (o, i) { return '<span class="lg"><i style="background:' + COL[i] + '"></i>' + esc(o.kol.name) + ' <b>' + pct(o.pct) + '%</b></span>'; }).join("");
+    $("legend").innerHTML = d.top.slice(0, 3).map(function (o, i) { return '<span class="lg"><i style="background:' + COL()[i] + '"></i>' + esc(o.kol.name) + ' <b>' + (empty ? "open" : pct(o.pct) + "%") + '</b></span>'; }).join("");
     var live = pk, already = d.outcomes.filter(function (o) { return o.in; });
     var list = st.showAll ? live : live.slice(0, 8);
     if (!st.showAll && list.every(function (o) { return o.kol.id !== st.pick; })) list = list.concat([outcome(st.pick)]);
     $("outs").innerHTML = list.map(function (o) {
       var k = o.kol, cls = (k.id === st.pick ? " on" : "");
-      return '<div class="out' + cls + '" data-pick="' + esc(k.id) + '" role="button" tabindex="0" aria-pressed="' + (k.id === st.pick) + '">' + av(k) + '<div class="who"><div class="n">' + esc(k.name) + '</div><div class="l">' + esc(k.lane) + '<span class="wm">' + trunc(k.wallet) + '</span></div><span class="bar" aria-hidden="true"><i data-w="' + pct(o.pct) + '"></i></span></div><div class="w">' + trunc(k.wallet) + '</div><div class="pc">' + pct(o.pct) + '<i>%</i></div>' + (open ? '<span class="buy' + (k.id === st.pick ? " on" : "") + '">Buy</span>' : '') + '</div>';
+      return '<div class="out' + cls + '" data-pick="' + esc(k.id) + '" role="button" tabindex="0" aria-pressed="' + (k.id === st.pick) + '">' + av(k) + '<div class="who"><div class="n">' + esc(k.name) + '</div><div class="l">' + esc(k.lane) + '<span class="wm">' + trunc(k.wallet) + '</span></div><span class="bar" aria-hidden="true"><i data-w="' + (empty ? 0 : pct(o.pct)) + '"></i></span></div><div class="w">' + trunc(k.wallet) + '</div>' + (empty ? '<div class="pc idle">open</div>' : '<div class="pc">' + pct(o.pct) + '<i>%</i></div>') + (open ? '<span class="buy' + (k.id === st.pick ? " on" : "") + '">Buy</span>' : '') + '</div>';
     }).join("") + (live.length > 8 ? '<button class="more" type="button" id="more">' + (st.showAll ? "Show top 8" : "Show all " + live.length + " wallets") + '</button>' : "") +
     already.map(function (o) {
       var k = o.kol;
@@ -334,13 +371,12 @@
     $("hist-block").hidden = !rows.length || empty;
     $("hist").innerHTML = rowsHtml;
     /* a round with no bets: a calm note and the earlier rounds where the empty chart would be */
-    $("fresh").hidden = !empty;
-    if (empty) {
-      var inNames = d.outcomes.filter(function (o) { return o.in; }).map(function (o) { return esc(o.kol.name); });
-      var inTxt = inNames.length ? " Already in: " + inNames.slice(0, 3).join(", ") + (inNames.length > 3 ? " and " + (inNames.length - 3) + " more" : "") + "." : "";
-      $("fresh-t").textContent = "No bets yet this round. Be first.";
-      $("fresh-s").innerHTML = "Round " + d.round.number + " opened " + ago(d.round.openedAt) + "." + inTxt + " Pick a wallet below. If you are the only bettor and you call it, your stake comes back.";
-      $("fresh-hist").hidden = !rows.length;
+    /* the chart stays up with an honest empty state; this block is only earlier rounds */
+    $("fresh").hidden = !empty || !rows.length;
+    if (empty && rows.length) {
+      $("fresh-t").textContent = "Earlier rounds";
+      $("fresh-s").textContent = "";
+      $("fresh-hist").hidden = false;
       $("fresh-rows").innerHTML = rowsHtml;
     }
     $("rules").innerHTML =
@@ -353,7 +389,7 @@
       var hue = ["#2B4BD8", "#1F8F78", "#B8572B", "#7A4FD1", "#B08A1F"][a.wallet.charCodeAt(0) % 5];
       return '<div class="act"><div class="ck" style="background:' + hue + '">' + esc(a.wallet.charAt(0)) + '</div><div class="tx"><b>' + trunc(a.wallet) + '</b> bet ' + money(a.amount) + ' on ' + esc(a.kol.name) + '</div><div class="ago">' + agoShort(a.at) + '</div></div>';
     }).join("") : '<div class="act"><div class="tx">No bets in round ' + d.round.number + ' yet. Be the first.</div></div>';
-    renderBet(); if (!empty) drawChart(); fillBars();
+    renderBet(); drawChart(); requestAnimationFrame(drawChart); fillBars();
     var more = $("more"); if (more) more.addEventListener("click", function () { st.showAll = !st.showAll; renderMarket(); });
   }
   function renderBet() {
@@ -431,13 +467,13 @@
       html += '<h1 class="display">' + names + ' bought' + (tie ? " in the same slot" : "") + '.' + (held ? " Your payout is under review." : won ? ' You won ' + money(Math.max(0, net)) : "") + '</h1>';
       html += '<p class="sub">' + names + ' bought ' + sym(d.symbol) + ' ' + dur(r.proof.secondsAfterOpen) + ' after round ' + r.round + ' opened.' + (tie ? " Both win, and their bettors split the pool." : "") + ' ' + (held ? "You called it. Your payout is being checked before it is released." : won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
       var shown = won ? paid : mine.length ? staked : r.pool;
-      html += '<div class="won-amt"><div class="k">' + (won ? "Paid to your wallet" : mine.length ? "Stake lost" : "Pool in round " + r.round) + '</div><div class="v' + (won ? "" : " lost") + '">' + fmt(shown) + '<small>$WPM</small>' + (usdOf(shown) ? '<div class="usd">' + usdOf(shown) + "</div>" : "") + '</div></div>';
+      html += '<div class="won-amt"><div class="k">' + (won ? "Paid to your wallet" : mine.length ? "Stake lost" : "Pool in round " + r.round) + '</div><div class="v' + (won ? "" : " lost") + '">' + fmt(shown) + '<small>$WPM</small>' + (about(shown) ? '<div class="usd">' + about(shown) + "</div>" : "") + '</div></div>';
       var pick = mine.length ? mine[mine.length - 1].kol : null;
       html += '<div class="won-list"><div><span class="k">Round</span><b>Round ' + r.round + '</b></div>' + (mine.length ? '<div><span class="k">Your bet</span><b>' + money(staked) + '</b></div><div><span class="k">Your pick</span><span class="won-who">' + av(pick) + '<b>' + esc(pick.name) + '</b></span></div>' : "") +
         '<div><span class="k">Bought</span><span class="won-who">' + ws.map(function (w) { return av(w.kol) + '<b>' + esc(w.kol.name) + '</b>'; }).join("") + '</span></div>' +
         ws.map(function (w) { return '<div><span class="k">' + (tie ? "Proof for " + esc(w.kol.name) : "Proof") + '</span><a href="' + esc(w.solscan) + '" target="_blank" rel="noopener"><b>On Solscan</b></a></div>'; }).join("") + '</div>';
     } else if (r.status === "void") {
-      html += '<div class="won-check lost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></div><h1 class="display">Refunded.</h1><p class="sub">' + esc(r.voidReason || "") + '</p><div class="won-amt"><div class="k">Back in your wallet</div><div class="v lost">' + fmt(paid) + '<small>$WPM</small>' + (usdOf(paid) ? '<div class="usd">' + usdOf(paid) + "</div>" : "") + '</div></div>';
+      html += '<div class="won-check lost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></div><h1 class="display">Refunded.</h1><p class="sub">' + esc(r.voidReason || "") + '</p><div class="won-amt"><div class="k">Back in your wallet</div><div class="v lost">' + fmt(paid) + '<small>$WPM</small>' + (about(paid) ? '<div class="usd">' + about(paid) + "</div>" : "") + '</div></div>';
     } else {
       html += '<h1 class="display">No round has settled yet.</h1><p class="sub">Round ' + d.round.number + ' settles the moment a listed wallet buys ' + sym(d.symbol) + '.</p>';
     }
@@ -513,6 +549,29 @@
     } catch (e) { /* keep the last live price, or nothing */ }
   }
   if (CFG.wpmMint) { refreshPrice(); setInterval(refreshPrice, 30000); }
+
+
+  /* ---------- theme ---------- */
+  function theme() {
+    try { if (localStorage.getItem("wpm-theme") === "light") return "light"; } catch (e) {}
+    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "night";
+  }
+  function setTheme(t) {
+    if (t === "light") document.documentElement.setAttribute("data-theme", "light");
+    else document.documentElement.removeAttribute("data-theme");
+    try { localStorage.setItem("wpm-theme", t === "light" ? "light" : "night"); } catch (e) {}
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", t === "light" ? "#F3F5FB" : "#050B1F");
+    all("[data-theme-toggle]").forEach(function (b) {
+      b.textContent = t === "light" ? "Night" : "Light";
+      b.setAttribute("aria-label", t === "light" ? "Switch to night mode" : "Switch to light mode");
+    });
+    if (st.view === "market" || st.view === "won") drawChart();
+  }
+  all("[data-theme-toggle]").forEach(function (b) {
+    b.addEventListener("click", function () { setTheme(theme() === "light" ? "night" : "light"); });
+  });
+  setTheme(theme());
 
   loadMe().then(route);
 })();

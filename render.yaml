@@ -39,6 +39,18 @@ services:
         value: 20000
       - key: FEED_SKIP_SUS
         value: 0
+      - key: FEED_MIN_FEES_SOL
+        value: 20
+      - key: FEED_MIN_FEES_TO_MCAP
+        value: 0.005
+      - key: FEED_MIN_FEES_SOL_FOR_RATIO
+        value: 0.5
+      - key: FEED_MAX_DRAWDOWN_PCT
+        value: 70
+      - key: FEED_MAX_HOUR_DROP_PCT
+        value: 50
+      - key: FEED_MAX_HOUR_LIQ_DROP_PCT
+        value: 40
       - key: FEE_BPS
         value: 200
       - key: FEE_SPLIT_BUYBACKS_BPS

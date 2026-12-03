@@ -42,7 +42,8 @@ export function publicConfig() {
 
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" };
 /* the page loads only its own scripts, styles, fonts and images; nothing from a feed can run */
-const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+/* sha256 allows the tiny theme boot script in index.html so a saved light mode does not flash night first */
+const PAGE_CSP = "default-src 'self'; script-src 'self' 'sha256-aiUdLsKqSXRWA2jKfTj/0Xf0yJFmD/qMdDBFCSg3UT4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
   const data = typeof body === "string" || body instanceof Buffer ? body : JSON.stringify(body);

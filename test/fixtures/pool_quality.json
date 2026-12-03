@@ -1,0 +1,59 @@
+{
+  "note": "Test fixture only. Shapes follow Jupiter datapi v1 pools, with made-up numbers for the quality rules.",
+  "organic": {
+    "liquidity": 80000,
+    "baseAsset": {
+      "id": "So11111111111111111111111111111111111111112",
+      "fees": 24.5,
+      "mcap": 180000,
+      "fdv": 180000,
+      "stats1h": { "priceChange": -8, "liquidityChange": -5 },
+      "stats6h": { "priceChange": 40 },
+      "stats24h": { "priceChange": 40 }
+    }
+  },
+  "smallOrganic": {
+    "liquidity": 25000,
+    "baseAsset": {
+      "id": "So11111111111111111111111111111111111111113",
+      "fees": 2.0,
+      "mcap": 40000,
+      "stats1h": { "priceChange": 12, "liquidityChange": 8 },
+      "stats6h": { "priceChange": 80 },
+      "stats24h": { "priceChange": 80 }
+    }
+  },
+  "noFees": {
+    "liquidity": 40000,
+    "baseAsset": {
+      "id": "So11111111111111111111111111111111111111114",
+      "fees": 0.0002,
+      "mcap": 1400000,
+      "stats1h": { "priceChange": 2, "liquidityChange": 0 },
+      "stats6h": { "priceChange": 4000 },
+      "stats24h": { "priceChange": 4000 }
+    }
+  },
+  "crashed": {
+    "liquidity": 15000,
+    "baseAsset": {
+      "id": "So11111111111111111111111111111111111111115",
+      "fees": 30,
+      "mcap": 25000,
+      "stats1h": { "priceChange": -20, "liquidityChange": -10 },
+      "stats6h": { "priceChange": -82 },
+      "stats24h": { "priceChange": -82 }
+    }
+  },
+  "draining": {
+    "liquidity": 12000,
+    "baseAsset": {
+      "id": "So11111111111111111111111111111111111111116",
+      "fees": 25,
+      "mcap": 90000,
+      "stats1h": { "priceChange": -15, "liquidityChange": -55 },
+      "stats6h": { "priceChange": -20 },
+      "stats24h": { "priceChange": -20 }
+    }
+  }
+}

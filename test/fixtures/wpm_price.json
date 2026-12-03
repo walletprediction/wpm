@@ -1,0 +1,6 @@
+{
+  "note": "Test fixture only. Not a live $WPM price and not a launched mint. Used by tests and local screenshots. Never ship this as a real price.",
+  "mint": "So11111111111111111111111111111111111111112",
+  "priceUsd": 0.0496,
+  "at": 0
+}
