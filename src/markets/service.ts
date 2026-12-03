@@ -89,16 +89,26 @@ export function proofOf(r: { proof_sig: string | null; proof_slot: number | null
 }
 
 /* every listed wallet, wallets that already bought last. Pools only cover the open round. */
-function outcomes(p: Pools, buyers: Buyer[]) {
+/* how many real buys each listed wallet has made that the watcher has seen. Only used to order wallets nobody has bet on yet. */
+export function buyCounts(db: DB): Map<string, number> {
+  const rows = db.prepare("select wallet, count(*) n from seen_buys group by wallet").all() as { wallet: string; n: number }[];
+  const byWallet = new Map(rows.map((r) => [r.wallet, r.n]));
+  return new Map(KOLS.map((k) => [k.id, byWallet.get(k.wallet) ?? 0]));
+}
+
+/* a stable per coin shuffle, so wallets nobody has bet on do not appear in the same order on every card. It is not a prediction. */
+const spread = (mint: string, kol: string) => { let h = 2166136261; for (const c of mint + kol) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
+function outcomes(p: Pools, buyers: Buyer[], seen: Map<string, number> = new Map(), mint = "") {
   const s = shares(p);
   const bought = new Map(buyers.map((b) => [b.kol, b]));
   return KOLS.map((k) => {
     const b = bought.get(k.id);
     return {
       kol: kolView(k.id), pool: fromUnits(p[k.id] ?? 0), pct: b ? 0 : s[k.id] ?? 0, in: !!b,
-      boughtAt: b ? b.block_time : null, proof: b ? solscan(b.signature) : null,
+      boughtAt: b ? b.block_time : null, proof: b ? solscan(b.signature) : null, buysSeen: seen.get(k.id) ?? 0,
     };
-  }).sort((a, b) => Number(a.in) - Number(b.in) || b.pool - a.pool || a.kol.name.localeCompare(b.kol.name));
+  }).sort((a, b) => Number(a.in) - Number(b.in) || b.pool - a.pool || b.buysSeen - a.buysSeen || spread(mint, a.kol.id) - spread(mint, b.kol.id) || a.kol.name.localeCompare(b.kol.name));
 }
 
 /* every wallet that won a round, each with its own proof. More than one only on a same slot tie. */
@@ -107,7 +117,7 @@ function winnersOf(r: RoundRow & { winners?: string | null }, buyers: Buyer[]) {
   return ids.map((k) => { const b = buyers.find((x) => x.kol === k); return { kol: kolView(k), solscan: b ? solscan(b.signature) : null, at: b ? b.block_time : null }; });
 }
 
-export function marketSummary(db: DB, m: MarketRow) {
+export function marketSummary(db: DB, m: MarketRow, seen: Map<string, number> = buyCounts(db)) {
   const round = currentRound(db, m.id) ?? latestFinishedRound(db, m.id)!;
   const buyers = buyersOf(db, m.id);
   const p = round.status === "open" ? poolsFor(db, round.id) : poolsFor(db, round.id);
@@ -123,7 +133,7 @@ export function marketSummary(db: DB, m: MarketRow) {
     roundsSettled: (db.prepare("select count(*) n from rounds where market_id = ? and status = 'settled'").get(m.id) as { n: number }).n,
     alreadyIn: buyers.length, listed: KOLS.length,
     volume: fromUnits(totalPool(p)), bettors,
-    top: outcomes(p, buyers).filter((o) => !o.in).slice(0, 3),
+    top: outcomes(p, buyers, seen, m.id).filter((o) => !o.in).slice(0, 3),
     lastBuy: last ? { kol: kolView(last.winner), round: last.number, at: last.proof_time, proof: solscan(last.proof_sig) } : null,
     closeReason: m.status === "closed" ? m.void_reason : null,
   };
@@ -137,7 +147,8 @@ export function listMarkets(db: DB, opts: { sort?: string; status?: string; q?: 
       ? db.prepare("select * from markets where id in (select market_id from rounds where status = 'settled') order by graduated_at desc limit 200").all()
       : db.prepare("select * from markets where status = ? order by graduated_at desc limit 200").all(status === "closed" ? "closed" : "open")) as MarketRow[];
   if (status === "open") rows = rows.filter((m) => !offFilterReason(m));
-  let list = rows.map((m) => marketSummary(db, m));
+  const seen = buyCounts(db);
+  let list = rows.map((m) => marketSummary(db, m, seen));
   const q = (opts.q ?? "").trim().toLowerCase().slice(0, 64);
   if (q) list = list.filter((m) => `${m.symbol} ${m.name} ${m.mint}`.toLowerCase().includes(q));
   if (opts.sort === "new") list.sort((a, b) => b.graduatedAt - a.graduatedAt);
@@ -157,7 +168,7 @@ export function marketDetail(db: DB, id: string, wallet?: string | null) {
   const round = summary.round;
   const p = poolsFor(db, round.id);
   const buyers = buyersOf(db, id);
-  const outs = outcomes(p, buyers);
+  const outs = outcomes(p, buyers, buyCounts(db), id);
   const bets = db.prepare("select * from bets where round_id = ? order by placed_at").all(round.id) as BetRow[];
   /* odds history of the live round: share of the top 3 after each bet */
   const top = outs.filter((o) => !o.in).slice(0, 3).map((o) => o.kol.id);
@@ -461,4 +472,17 @@ export function recentPaid(db: DB, limit = 3) {
     from rounds r join markets m on m.id = r.market_id where r.status = 'settled' order by r.settled_at desc limit ?`).all(limit) as
     { id: string; number: number; symbol: string; winner: string; proof_sig: string; paid: number }[];
   return rows.map((r) => ({ marketId: r.id, round: r.number, symbol: r.symbol, kol: kolView(r.winner), paid: fromUnits(r.paid), proof: solscan(r.proof_sig) }));
+}
+
+/* real buys of open coins by listed wallets, newest first, straight from the watcher's own record */
+export function recentBuys(db: DB, limit = 6) {
+  const rows = db.prepare(`select s.wallet, s.signature, s.block_time t, m.id mint, m.symbol
+    from seen_buys s join markets m on m.id = s.mint where s.block_time >= m.opened_at order by s.block_time desc limit ?`).all(limit * 4) as
+    { wallet: string; signature: string; t: number; mint: string; symbol: string }[];
+  const out: { kol: ReturnType<typeof kolView>; symbol: string; marketId: string; at: number; proof: string }[] = [];
+  for (const r of rows) {
+    const k = KOLS.find((x) => x.wallet === r.wallet);
+    if (k && out.length < limit) out.push({ kol: kolView(k.id), symbol: r.symbol, marketId: r.mint, at: r.t, proof: solscan(r.signature) });
+  }
+  return out;
 }

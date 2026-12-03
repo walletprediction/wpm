@@ -27,7 +27,7 @@
 <link rel="preload" href="/fonts/CabinetGrotesk-Extrabold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
-<body data-view="list">
+<body data-view="home">
 
 <div class="app">
   <header class="nav">
@@ -35,6 +35,7 @@
     <div class="bname">Wallet Prediction Market</div></div>
     <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search graduated coins" autocomplete="off" spellcheck="false" aria-label="Search graduated coins"></label>
     <div class="nav-right">
+      <a class="nav-link" href="#/markets">Markets</a>
       <div class="bal" data-bal hidden><svg class="bal-mark" viewBox="0 0 505 302" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><circle cx="151" cy="151" r="151" fill="#F4F6FC"/><circle cx="354" cy="151" r="151" fill="#F4F6FC"/><path fill="#4C6FFF" d="M252.5 39.202a151 151 0 0 1 0 223.596 151 151 0 0 1 0-223.596z"/></svg><span class="bal-fig"><span class="bal-amt" data-bal-amt>0</span><span class="bal-unit">$WPM</span><span class="bal-usd" data-bal-usd hidden></span></span></div>
       <button class="cn" type="button" data-connect>Connect wallet</button>
     </div>
@@ -46,19 +47,36 @@
     <div class="tkr" id="m-tkr"></div>
   </div>
 
-  <main class="pane-list">
-    <section class="hero">
-      <div>
-        <h1 class="display">%TAGLINE%</h1>
+  <main class="pane-home">
+    <section class="land">
+      <div class="land-copy">
+        <h1 class="display" id="land-h">%TAGLINE%</h1>
         <p class="nm">Everyone's calling it a Wallet Prediction Market.</p>
+        <p class="how">A coin graduates on Solana and gets a market here. You pick the KOL wallet you think buys it next. The first real buy by a watched wallet settles the round, and the people on that wallet split the pot.</p>
+        <div class="land-cta">
+          <a class="go" href="#/markets">See markets</a>
+          <a class="gh" href="%GITHUB_URL%" rel="noopener" target="_blank">Read the code on GitHub</a>
+        </div>
+        <p class="land-live" id="land-live"></p>
       </div>
-      <div id="hero-side"></div>
+      <div class="wall" id="wall" aria-label="Watched wallets"></div>
     </section>
+    <section class="rail" id="rail" hidden>
+      <div class="rail-head"><h2 class="display">Open now</h2><a href="#/markets">All markets</a></div>
+      <div class="rail-row" id="rail-row"></div>
+    </section>
+    <section class="rail" id="land-buys" hidden>
+      <div class="rail-head"><h2 class="display">Wallet buys we caught</h2></div>
+      <div class="feed" id="land-buys-row"></div>
+    </section>
+  </main>
 
+  <main class="pane-list">
     <div class="list-head">
       <h1 class="display">Graduated coins</h1>
       <p class="explainer">Only graduated coins. Bet on who buys next.</p>
     </div>
+    <div class="feeds" id="feeds"></div>
     <div class="sorts" id="sorts"><button class="on" data-sort="hot">Hot</button><button data-sort="new">New</button><button data-sort="closing">Closing soon</button></div>
     <div class="sorts-line"></div>
     <div class="grid" id="grid"></div>
@@ -90,7 +108,7 @@
   </main>
 
   <main class="pane-market">
-    <a class="crumb" href="#/" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Graduated coins</a>
+    <a class="crumb" href="#/markets" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Graduated coins</a>
     <div class="mdesk">
       <div class="market-main">
         <section class="mhead">
@@ -185,7 +203,7 @@
   </footer>
 
   <nav class="tabs">
-    <a class="tab on" href="#/" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>Markets</a>
+    <a class="tab on" href="#/markets" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>Markets</a>
     <a class="tab" href="#/bets" data-tab="bets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v14H5z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>My bets</a>
     <button class="tab" type="button" data-tab="profile" data-profile><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.7 3.9-5.5 7.5-5.5s6.6 1.8 7.5 5.5"/></svg>Profile</button>
   </nav>

@@ -2,7 +2,7 @@
   var CFG = window.WPM_CONFIG || { feePct: 2, feeBps: 200, escrowMode: "demo", marketWindowHours: 24, demoStartBalance: 1000 };
   var $ = function (id) { return document.getElementById(id); };
   var all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
-  var st = { result: null, round: null, view: "list", sort: "hot", q: "", m: null, detail: null, pick: null, amount: 250, range: "6H", me: null, markets: [], showAll: false, busy: false };
+  var st = { result: null, round: null, view: "home", sort: "hot", q: "", m: null, detail: null, pick: null, amount: 250, range: "6H", me: null, markets: [], showAll: false, busy: false };
 
   /* ---------- helpers ---------- */
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -136,11 +136,14 @@
 
   /* ---------- home ---------- */
   function cardHtml(m) {
+    var live = m.volume > 0;
     var rows = m.top.map(function (o) {
-      return '<div class="orow" data-pick="' + o.kol.id + '">' + av(o.kol) + '<div class="mid"><span class="nm">' + esc(o.kol.name) + '</span><span class="bar" aria-hidden="true"><i data-w="' + pct(o.pct) + '"></i></span></div><span class="pc">' + pct(o.pct) + '%</span></div>';
+      return '<div class="orow" data-pick="' + o.kol.id + '">' + av(o.kol) + '<div class="mid"><span class="nm">' + esc(o.kol.name) + '</span><span class="bar" aria-hidden="true"><i data-w="' + (live ? pct(o.pct) : 0) + '"></i></span></div><span class="pc' + (live ? "" : " idle") + '">' + (live ? pct(o.pct) + "%" : "open") + '</span></div>';
     }).join("");
-    var foot = '<span>' + (m.volume > 0 ? money(m.volume, true) + " volume" : "No bets yet") + '</span><span>' + (m.lastBuy ? esc(m.lastBuy.kol.name) + " bought " + agoShort(m.lastBuy.at) : "Graduated " + ago(m.graduatedAt)) + '</span>';
-    return '<button class="card hl" data-m="' + esc(m.id) + '"><div class="card-head"><img class="ck" src="' + esc(m.image) + '" alt="' + sym(m.symbol) + '" loading="lazy"><div class="card-t"><div class="card-q">Who buys ' + sym(m.symbol) + ' next?</div><div class="card-round">Round ' + m.round.number + '</div></div></div><div class="rows">' + (m.volume > 0 ? rows : '<p class="card-empty">No bets yet this round. Be first.</p>') + '</div><div class="card-foot">' + foot + '</div></button>';
+    var stats = m.mcapUsd ? usd(m.mcapUsd) + " mcap" + (m.liqUsd ? "<b>" + usd(m.liqUsd) + " liquidity</b>" : "") : (m.liqUsd ? usd(m.liqUsd) + " liquidity" : "");
+    var foot = '<span>' + (live ? money(m.volume, true) + " volume" : stats) + '</span><span>' + (m.lastBuy ? esc(m.lastBuy.kol.name) + " bought " + agoShort(m.lastBuy.at) : "Graduated " + ago(m.graduatedAt)) + '</span>';
+    var sub = live ? "Round " + m.round.number : "Round " + m.round.number + ", no bets yet";
+    return '<button class="card hl" data-m="' + esc(m.id) + '"><div class="card-head"><img class="ck" src="' + esc(m.image) + '" alt="' + sym(m.symbol) + '" loading="lazy" width="40" height="40"><div class="card-t"><div class="card-q">Who buys ' + sym(m.symbol) + ' next?</div><div class="card-round">' + sub + '</div></div></div><div class="rows">' + rows + '</div><div class="card-foot">' + foot + '</div></button>';
   }
   async function loadList() {
     var grid = $("grid");
@@ -151,29 +154,76 @@
         (st.q ? '<div class="empty"><b>No coin matches that.</b>Try a ticker or a KOL name.</div>' : '<div class="empty"><b>No open markets right now.</b>A market opens as soon as the next coin graduates. This page updates on its own.</div>');
       fillBars();
     } catch (e) { st.markets = []; grid.innerHTML = '<div class="empty"><b>Markets open soon.</b>The board fills once the first fresh coin is live. This page updates on its own.</div>'; }
-    loadHeroSide();
+    loadFeeds();
   }
-  function paintWatch(kols) {
-    var side = $("hero-side");
-    var kc = document.getElementById("kol-count"); if (kc) kc.textContent = kols.length;
-    side.innerHTML = '<div class="watch"><h3>Watching ' + kols.length + ' wallets</h3><p>Every round settles when one of these buys the coin.</p><div class="faces">' + kols.slice(0, 10).map(function (k) { return av(k); }).join("") + '</div></div>';
-  }
-  async function loadHeroSide() {
-    var side = $("hero-side");
+  async function loadFeeds() {
+    var host = $("feeds"), html = "";
     try {
       var paid = await api("/api/paid");
-      if (paid.length) {
-        side.innerHTML = '<div class="paid"><h3>Just settled</h3>' + paid.map(function (p) {
-          return '<a class="pr" href="#/market/' + esc(p.marketId) + '">' + av(p.kol) + '<div class="tx"><b>' + esc(p.kol.name) + '</b> bought ' + sym(p.symbol) + ', round ' + p.round + '</div><div class="got">' + (p.paid > 0 ? money(p.paid, true) + " paid" : "settled") + '</div></a>';
-        }).join("") + '</div>';
-        return;
-      }
-      paintWatch(await api("/api/kols"));
-    } catch (e) {
-      if (window.WPM_KOLS && window.WPM_KOLS.length) paintWatch(window.WPM_KOLS);
-      else side.innerHTML = "";
-    }
+      if (paid.length) html += '<div class="paid"><h3>Just settled</h3>' + paid.map(function (p) {
+        return '<a class="pr" href="#/market/' + esc(p.marketId) + '">' + av(p.kol) + '<div class="tx"><b>' + esc(p.kol.name) + '</b> bought ' + sym(p.symbol) + ', round ' + p.round + '</div><div class="got">' + (p.paid > 0 ? money(p.paid, true) + " paid" : "settled") + '</div></a>';
+      }).join("") + '</div>';
+      var buys = await api("/api/buys");
+      if (buys.length) html += buysHtml(buys, "Wallet buys we caught");
+    } catch (e) { /* no feed until the API answers */ }
+    host.innerHTML = html; host.hidden = !html;
   }
+  function buysHtml(buys, title) {
+    return '<div class="paid"><h3>' + title + '</h3>' + buys.map(function (b) {
+      return '<a class="pr" href="' + esc(b.proof) + '" target="_blank" rel="noopener">' + av(b.kol) + '<div class="tx"><b>' + esc(b.kol.name) + '</b> bought ' + sym(b.symbol) + '</div><div class="got">' + agoShort(b.at) + '</div></a>';
+    }).join("") + '</div>';
+  }
+
+  /* ---------- landing ---------- */
+  var land = { kols: null, pick: null };
+  function shortAddr(w) { return w.slice(0, 4) + "..." + w.slice(-4); }
+  function whoHtml(k) {
+    var seen = k.buysSeen > 0 ? k.buysSeen + (k.buysSeen === 1 ? " buy" : " buys") + " seen so far" : "No buys seen yet";
+    return '<img class="av" src="/' + esc(k.pfp) + '" alt="" width="56" height="56"><div class="who-t"><b>' + esc(k.name) + '</b><span>@' + esc(k.handle) + ' on ' + esc(k.lane) + '</span><span>' + seen + '</span></div><a class="who-l" href="https://solscan.io/account/' + esc(k.wallet) + '" target="_blank" rel="noopener">' + shortAddr(k.wallet) + '</a>';
+  }
+  function pickFace(id) {
+    land.pick = id;
+    var k = land.kols.filter(function (x) { return x.id === id; })[0]; if (!k) return;
+    all(".face").forEach(function (f) { f.classList.toggle("on", f.getAttribute("data-k") === id); });
+    var w = document.querySelector(".who-card"); if (w) w.innerHTML = whoHtml(k);
+  }
+  function paintWall() {
+    var wall = $("wall"), ks = land.kols; if (!wall || !ks || !ks.length) { if (wall) wall.innerHTML = ""; return; }
+    var kc = $("kol-count"); if (kc) kc.textContent = ks.length;
+    var k = ks.filter(function (x) { return x.id === land.pick; })[0] || ks[0];
+    wall.innerHTML = '<p class="wall-t">Watching ' + ks.length + ' wallets. Tap a face.</p>' +
+      '<div class="faces-grid" role="list">' + ks.map(function (x) {
+        return '<button class="face' + (x.id === k.id ? " on" : "") + '" type="button" role="listitem" data-k="' + esc(x.id) + '" aria-label="' + esc(x.name) + '">' + av(x) + '</button>';
+      }).join("") + '</div><div class="who-card">' + whoHtml(k) + '</div>';
+  }
+  async function loadHome() {
+    var h = $("land-h");
+    if (h && !h.querySelector("em")) { var t = h.textContent, i = t.indexOf("? "); if (i > 0) h.innerHTML = esc(t.slice(0, i + 2)) + "<em>" + esc(t.slice(i + 2)) + "</em>"; }
+    if (!land.kols) {
+      try { land.kols = await api("/api/kols"); } catch (e) { land.kols = window.WPM_KOLS || []; }
+      if (land.kols.length && !land.pick) land.pick = land.kols[Math.floor(Math.random() * land.kols.length)].id;
+    }
+    paintWall();
+    try {
+      var ms = await api("/api/markets?sort=new");
+      st.markets = ms;
+      $("land-live").textContent = ms.length ? ms.length + (ms.length === 1 ? " fresh coin is open right now. " : " fresh coins are open right now. ") + "Every one is at least $" + fmt(CFG.minMcapUsd || 20000) + " market cap." : "";
+      $("rail").hidden = !ms.length;
+      $("rail-row").innerHTML = ms.slice(0, 5).map(function (m) {
+        return '<a class="rc" href="#/market/' + esc(m.id) + '"><img class="ck" src="' + esc(m.image) + '" alt="" loading="lazy" width="48" height="48"><div class="rc-t"><b>' + sym(m.symbol) + '</b><span>' + (m.mcapUsd ? usd(m.mcapUsd) + " market cap" : "Graduated " + ago(m.graduatedAt)) + '</span></div></a>';
+      }).join("");
+    } catch (e) { $("rail").hidden = true; $("land-live").textContent = ""; }
+    try { var b = await api("/api/buys"); $("land-buys").hidden = !b.length; $("land-buys-row").innerHTML = b.length ? buysHtml(b, "").replace("<h3></h3>", "") : ""; }
+    catch (e) { $("land-buys").hidden = true; }
+  }
+  $("wall").addEventListener("click", function (e) { var b = e.target.closest("[data-k]"); if (b) pickFace(b.getAttribute("data-k")); });
+  $("wall").addEventListener("mouseover", function (e) { var b = e.target.closest("[data-k]"); if (b && b.getAttribute("data-k") !== land.pick) pickFace(b.getAttribute("data-k")); });
+  /* a coin image that fails to load is asked for once more, then the server's own fallback shows */
+  document.addEventListener("error", function (e) {
+    var im = e.target;
+    if (!(im instanceof HTMLImageElement) || !im.classList.contains("ck") || im.dataset.retry) return;
+    im.dataset.retry = "1"; setTimeout(function () { im.src = im.src.split("?")[0] + "?r=" + Date.now(); }, 1500);
+  }, true);
   $("grid").addEventListener("click", function (e) {
     var c = e.target.closest(".card"); if (!c || c.classList.contains("sk")) return;
     var b = e.target.closest("[data-pick]");
@@ -186,7 +236,7 @@
     st.sort = b.getAttribute("data-sort"); loadList();
   });
   var qt; $("q").addEventListener("input", function () {
-    clearTimeout(qt); var v = this.value.trim(); qt = setTimeout(function () { st.q = v; if (st.view !== "list") location.hash = "#/"; else loadList(); }, 200);
+    clearTimeout(qt); var v = this.value.trim(); qt = setTimeout(function () { st.q = v; if (st.view !== "list") location.hash = "#/markets"; else loadList(); }, 200);
   });
 
   /* ---------- chart ---------- */
@@ -392,7 +442,7 @@
       html += '<h1 class="display">No round has settled yet.</h1><p class="sub">Round ' + d.round.number + ' settles the moment a listed wallet buys ' + sym(d.symbol) + '.</p>';
     }
     var open = d.status === "open";
-    html += '<div class="won-back">' + (open ? '<a class="btn" href="#/market/' + esc(d.id) + '">Bet on round ' + d.round.number + '</a><a class="alt" href="#/">Back to graduated coins</a>' : '<a class="btn" href="#/">Back to graduated coins</a>') + '</div>';
+    html += '<div class="won-back">' + (open ? '<a class="btn" href="#/market/' + esc(d.id) + '">Bet on round ' + d.round.number + '</a><a class="alt" href="#/markets">Back to graduated coins</a>' : '<a class="btn" href="#/markets">Back to graduated coins</a>') + '</div>';
     $("won").innerHTML = html;
   }
 
@@ -425,15 +475,17 @@
     var prev = st.view;
     if (mm) { st.view = mm[2] ? "won" : "market"; st.round = mm[3] ? Number(mm[3]) : null; if (st.m !== mm[1]) { st.detail = null; st.m = mm[1]; } }
     else if (h === "#/bets") st.view = "bets";
-    else st.view = "list";
+    else if (h === "#/markets" || h === "#how") st.view = "list";
+    else st.view = "home";
     document.body.dataset.view = st.view;
-    all(".tabs .tab").forEach(function (t) { t.classList.toggle("on", t.getAttribute("data-tab") === st.view); });
-    if (st.view === "list") { document.title = "Wallet Prediction Market"; loadList(); }
+    all(".tabs .tab").forEach(function (t) { t.classList.toggle("on", t.getAttribute("data-tab") === (st.view === "home" ? "list" : st.view)); });
+    if (st.view === "home") { document.title = "Wallet Prediction Market"; loadHome(); }
+    else if (st.view === "list") { document.title = "Markets | Wallet Prediction Market"; loadList(); if (h === "#how") setTimeout(function () { var el = $("how"); if (el) el.scrollIntoView(); }, 300); }
     else if (st.view === "bets") loadBets();
     else loadMarket(st.m);
-    if (prev !== st.view || st.view !== "list") window.scrollTo(0, 0);
+    if (h !== "#how" && (prev !== st.view || st.view !== "list")) window.scrollTo(0, 0);
   }
-  all("[data-back]").forEach(function (b) { b.addEventListener("click", function (e) { e.preventDefault(); location.hash = "#/"; }); });
+  all("[data-back]").forEach(function (b) { b.addEventListener("click", function (e) { e.preventDefault(); location.hash = "#/markets"; }); });
   window.addEventListener("hashchange", route);
   var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { if (st.view !== "list") drawChart(); }, 100); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
@@ -442,6 +494,7 @@
   setInterval(function () {
     if (document.hidden || document.querySelector(".sheet-bg")) return;
     if (st.view === "list") loadList();
+    else if (st.view === "home") loadHome();
     else if ((st.view === "market" || st.view === "won") && st.m && document.activeElement !== $("amt") && !st.busy) loadMarket(st.m, true);
   }, 15000);
 

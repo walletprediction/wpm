@@ -7,7 +7,7 @@ import { openDb, getMeta } from "./db.ts";
 import { makeEscrow, HttpError } from "./escrow/index.ts";
 import { issueNonce, verifySignIn, sessionWallet, endSession } from "./auth.ts";
 import { KOLS, laneLabel } from "./kols.ts";
-import { getMarket, listMarkets, marketDetail, myBets, placeBet, quoteBet, recentPaid, roundResult, fromUnits } from "./markets/service.ts";
+import { getMarket, openMarkets, listMarkets, marketDetail, myBets, placeBet, quoteBet, recentPaid, recentBuys, buyCounts, roundResult, fromUnits } from "./markets/service.ts";
 import { Rpc } from "./watcher/rpc.ts";
 import { Watcher } from "./watcher/watcher.ts";
 import { ensureEligible } from "./gate/wallets.ts";
@@ -16,12 +16,11 @@ import { ingestOnce } from "./feed/ingest.ts";
 import { cachedWpmPrice, cachedWpmPriceAt, getWpmPriceUsd } from "./feed/price.ts";
 import { isSolanaAddress } from "./lib/base58.ts";
 import { safeImageUrl } from "./lib/text.ts";
+import { coinImage, cachedCoinImage } from "./lib/coinimg.ts";
 
 export const db = openDb(config.dbPath);
 export const escrow = makeEscrow(db);
 const WEB = resolve(ROOT, "web");
-const IMG_CACHE = resolve(ROOT, "data/img-cache");
-mkdirSync(IMG_CACHE, { recursive: true });
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -44,7 +43,6 @@ export function publicConfig() {
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" };
 /* the page loads only its own scripts, styles, fonts and images; nothing from a feed can run */
 const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
   const data = typeof body === "string" || body instanceof Buffer ? body : JSON.stringify(body);
@@ -97,37 +95,20 @@ function limit(req: IncomingMessage, max = 30, windowMs = 60_000) {
   if (list.length > max) throw new HttpError(429, "Slow down a little.");
 }
 
-/* coin art comes from a token feed, so it is treated as hostile: raster types only, https to a public host only,
-   no redirects, size capped, and served with a sandbox policy so it can never run as a page */
-const IMG_HEADERS = { ...SECURITY, "content-security-policy": "default-src 'none'; sandbox" };
-async function coinImage(res: ServerResponse, mint: string) {
+/* coin art: see lib/coinimg.ts for how it is fetched and kept. It is served with a sandbox policy so it can never run as a page. */
+const IMG_HEADERS = { ...SECURITY, "content-security-policy": "default-src 'none'; sandbox", "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" };
+async function coinImageRes(res: ServerResponse, mint: string) {
   if (!isSolanaAddress(mint)) return send(res, 404, "not found");
-  const file = resolve(IMG_CACHE, mint);
-  if (existsSync(file) && statSync(file).size > 0) {
-    const meta = existsSync(file + ".type") ? readFileSync(file + ".type", "utf8").trim() : "image/png";
-    if (IMAGE_TYPES.has(meta)) {
-      res.writeHead(200, { "content-type": meta, "cache-control": "public, max-age=86400", ...IMG_HEADERS });
-      return res.end(readFileSync(file));
-    }
-  }
   const m = getMarket(db, mint);
-  const urls = [safeImageUrl(m?.image_url), `https://dd.dexscreener.com/ds-data/tokens/solana/${mint}.png`].filter(Boolean) as string[];
-  for (const u of urls) {
-    try {
-      const r = await fetch(u, { signal: AbortSignal.timeout(10000), redirect: "manual", headers: { "user-agent": "wpm-img/1.0" } });
-      const type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-      if (!r.ok || !IMAGE_TYPES.has(type)) continue;
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length > 3_000_000) continue;
-      writeFileSync(file, buf); writeFileSync(file + ".type", type);
-      res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=86400", ...IMG_HEADERS });
-      return res.end(buf);
-    } catch { /* try the next source */ }
+  const img = await coinImage(mint, safeImageUrl(m?.image_url));
+  if (img) {
+    res.writeHead(200, { "content-type": img.type, "cache-control": "public, max-age=86400", ...IMG_HEADERS });
+    return res.end(img.buf);
   }
   /* last resort: the coin's first letter on a flat disc (the letter is escaped) */
   const ch = (m?.symbol ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase().replace(/[<>&"']/g, "") || "?";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#263056"/><text x="32" y="42" font-family="sans-serif" font-weight="700" font-size="28" fill="#B4C2FF" text-anchor="middle">${ch}</text></svg>`;
-  res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=600", ...IMG_HEADERS });
+  res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "no-store", ...IMG_HEADERS });
   res.end(svg);
 }
 
@@ -142,11 +123,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const priceUsd = await getWpmPriceUsd();
     return send(res, 200, { mint: config.wpmMint || null, priceUsd, at: cachedWpmPriceAt() });
   }
-  if (M === "GET" && p === "/api/kols") return send(res, 200, KOLS.map((k) => ({ ...k, lane: laneLabel(k.lane) })));
+  if (M === "GET" && p === "/api/kols") { const seen = buyCounts(db); return send(res, 200, KOLS.map((k) => ({ ...k, lane: laneLabel(k.lane), buysSeen: seen.get(k.id) ?? 0 }))); }
   if (M === "GET" && p === "/api/status") return send(res, 200, { feed: getMeta(db, "feed_last"), watcher: getMeta(db, "watcher_last"), rpc: "configured", watchMode: config.watchMode, escrow: escrow.mode });
   if (M === "GET" && p === "/api/markets") {
     return send(res, 200, listMarkets(db, { sort: url.searchParams.get("sort") ?? "hot", status: url.searchParams.get("status") ?? "open", q: url.searchParams.get("q") ?? "" }));
   }
+  if (M === "GET" && p === "/api/buys") return send(res, 200, recentBuys(db, 6));
   if (M === "GET" && p === "/api/paid") return send(res, 200, recentPaid(db, 3));
   if (M === "GET" && (m = p.match(/^\/api\/markets\/([1-9A-HJ-NP-Za-km-z]{32,44})$/))) return send(res, 200, marketDetail(db, m[1], wallet));
   if (M === "GET" && (m = p.match(/^\/api\/markets\/([1-9A-HJ-NP-Za-km-z]{32,44})\/quote$/))) {
@@ -220,7 +202,7 @@ export const server = createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     const im = url.pathname.match(/^\/img\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})$/);
-    if (im) return await coinImage(res, im[1]);
+    if (im) return await coinImageRes(res, im[1]);
     return await staticFile(res, url.pathname);
   } catch (e) {
     const err = e as HttpError;
@@ -230,12 +212,22 @@ export const server = createServer(async (req, res) => {
   }
 });
 
+/* fetch the art of every open coin ahead of the first visitor, a few at a time */
+let warming = false;
+async function warmImages() {
+  if (warming) return;
+  warming = true;
+  try { for (const m of openMarkets(db)) { if (!cachedCoinImage(m.id)) await coinImage(m.id, safeImageUrl(m.image_url)); } }
+  catch { /* the endpoint tries again on demand */ }
+  finally { warming = false; }
+}
+
 /* background loops: graduated feed and buy watcher */
 export function startLoops() {
   const rpc = new Rpc(config.rpcUrl, config.rpcRps);
   const watcher = new Watcher(db, rpc, escrow, config.watchMode);
   const feed = async () => {
-    try { const r = await ingestOnce(db, escrow); if (r.added.length || r.closed.length || r.error) console.log(`[feed] ${r.source} seen ${r.seen} eligible ${r.eligible} added ${r.added.length} closed ${r.closed.length}${r.error ? " err " + r.error : ""}`); }
+    try { const r = await ingestOnce(db, escrow); warmImages(); if (r.added.length || r.closed.length || r.error) console.log(`[feed] ${r.source} seen ${r.seen} eligible ${r.eligible} added ${r.added.length} closed ${r.closed.length}${r.error ? " err " + r.error : ""}`); }
     catch (e) { console.error("[feed]", (e as Error).message); }
     setTimeout(feed, config.feedIntervalMs);
   };
