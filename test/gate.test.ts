@@ -18,7 +18,7 @@ import { KOLS } from "../src/kols.ts";
 import { config } from "../src/config.ts";
 import { b58encode } from "../src/lib/base58.ts";
 import { ensureEligible, assertMayBet, checkOnChain, fundersOf, type GateRpc } from "../src/gate/wallets.ts";
-import { MIGRATIONS, runMigrations, BASELINE_SCHEMA } from "../src/db/migrations.ts";
+import { MIGRATIONS, runMigrations, BASELINE_SCHEMA, seedKols } from "../src/db/migrations.ts";
 
 const saved = { gate: { ...config.gate }, review: { ...config.review }, cutoff: config.betCutoffSeconds, minBuy: { ...config.minBuy } };
 const startBal = config.demoStartBalance;
@@ -296,20 +296,33 @@ test("a fresh database is at the latest version with the kols table seeded from 
   const db = openDb(":memory:");
   assert.equal(schemaVersion(db), LATEST);
   assert.equal(q.listKols(db).length, KOLS.length);
-  assert.equal(q.listKols(db).length, 35, "the 34 original wallets plus Radiance");
+  assert.equal(q.listKols(db).length, 34);
   assert.ok(q.listKols(db).every((k) => k.active === 1));
+  assert.equal(new Set(KOLS.map((k) => k.wallet)).size, KOLS.length, "no wallet is listed twice");
   const views = (db.prepare("select name from sqlite_master where type = 'view'").all() as { name: string }[]).map((v) => v.name).sort();
   assert.deepEqual(views, ["coins", "round_history"]);
 });
 
-test("Radiance is seeded last, active, and his wallet can never bet", async () => {
-  const db = openDb(":memory:");
-  const rad = q.listKols(db).find((k) => k.id === "radiancebrr")!;
-  assert.equal(rad.wallet, "FAicXNV5FVqtfbpn4Zccs71XcfGeyxBSGbqLDyDJZjke");
-  assert.equal(rad.handle, "radiancebrr"); assert.equal(rad.active, 1);
-  assert.equal(KOLS[KOLS.length - 1].id, "radiancebrr", "appended, so on chain indexes of the earlier 34 do not shift");
-  assert.equal(new Set(KOLS.map((k) => k.wallet)).size, KOLS.length, "no wallet is listed twice");
-  await assert.rejects(ensureEligible(db, new Chain(), rad.wallet), /isn't eligible/);
+test("a wallet taken out of kols.json is dropped from the watch list and open bets on it are refunded", () => {
+  const db = new DatabaseSync(":memory:");
+  runMigrations(db, ":memory:", 5);
+  const now = Date.now();
+  db.prepare("insert into kols(id, handle, name, wallet, pfp, lane, active, created_at, updated_at) values ('dropped', 'dropped', 'Dropped', 'Drop111111111111111111111111111111111111111', 'pfps/x.jpg', 'pump', 1, ?, ?)").run(now, now);
+  db.prepare("insert into markets(id, symbol, name, graduated_at, opened_at, closes_at, status, source, created_at) values (?, 'T', 'T', 1, 1, 9e15, 'open', 't', 1)").run(MINT);
+  const closes = now + 86_400_000;
+  db.prepare("insert into rounds(market_id, number, opened_at, closes_at) values (?, 1, ?, ?)").run(MINT, now, closes);
+  const rid = (db.prepare("select id from rounds where market_id = ?").get(MINT) as { id: number }).id;
+  db.prepare("insert into users(wallet, balance, created_at) values ('W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W', 400, 1)").run();
+  db.prepare("insert into bets(market_id, round_id, wallet, kol, amount, placed_at, status, payout, fee) values (?, ?, 'W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W', 'dropped', 250, ?, 'open', 0, 0)").run(MINT, rid, now);
+  runMigrations(db, ":memory:");
+  seedKols(db);
+  const gone = q.listKols(db).find((k) => k.id === "dropped");
+  assert.ok(gone); assert.equal(gone!.active, 0);
+  assert.ok(!KOLS.some((k) => k.id === "dropped"));
+  const bet = db.prepare("select status, payout from bets where kol = 'dropped'").get() as { status: string; payout: number };
+  assert.equal(bet.status, "refunded"); assert.equal(bet.payout, 250);
+  const bal = db.prepare("select balance from users where wallet = 'W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W1W'").get() as { balance: number };
+  assert.equal(bal.balance, 650);
 });
 
 test("opening a database file twice runs nothing the second time and writes no second backup", () => {

@@ -303,12 +303,38 @@ function m3Directory(db: DB) {
     from rounds where status = 'settled' and winner is not null and proof_sig is not null`);
 }
 
-/* kols.json is only the seed. The table is the source of truth for the active flag; names and wallets follow the file. */
+/* kols.json is the seed. Names and wallets follow the file. The table keeps the active flag for wallets still listed; anyone no longer in the file is deactivated. Open bets on a dropped wallet are refunded (no fake settle). */
 export function seedKols(db: DB) {
   const now = Date.now();
   const up = db.prepare(`insert into kols(id, handle, name, wallet, pfp, lane, active, created_at, updated_at) values (?, ?, ?, ?, ?, ?, 1, ?, ?)
     on conflict(id) do update set handle = excluded.handle, name = excluded.name, wallet = excluded.wallet, pfp = excluded.pfp, lane = excluded.lane, updated_at = excluded.updated_at`);
   for (const k of KOLS) up.run(k.id, k.handle, k.name, k.wallet, k.pfp, k.lane, now, now);
+  const keep = new Set(KOLS.map((k) => k.id));
+  const drop = db.prepare("update kols set active = 0, updated_at = ? where id = ? and active = 1");
+  for (const row of db.prepare("select id from kols").all() as { id: string }[]) {
+    if (!keep.has(row.id)) drop.run(now, row.id);
+  }
+  refundOpenBetsOnDroppedKols(db);
+}
+
+function refundOpenBetsOnDroppedKols(db: DB) {
+  const rows = db.prepare("select id, wallet, amount from bets where status = 'open' and kol not in (select id from kols where active = 1)").all() as { id: number; wallet: string; amount: number }[];
+  const now = Date.now();
+  const upd = db.prepare("update bets set status = 'refunded', payout = amount, fee = 0 where id = ? and status = 'open'");
+  const cred = db.prepare("update users set balance = balance + ? where wallet = ?");
+  const led = db.prepare("insert into ledger(wallet, kind, amount, ref, at) values (?, 'refund', ?, ?, ?)");
+  for (const b of rows) {
+    if (upd.run(b.id).changes !== 1) continue;
+    cred.run(b.amount, b.wallet);
+    led.run(b.wallet, b.amount, `bet#${b.id} refund`, now);
+  }
+  const ata = db.prepare("select name from sqlite_master where type = 'table' and name = 'ata_watch'").get();
+  if (ata) db.exec("delete from ata_watch where kol not in (select id from kols where active = 1)");
+}
+
+function m6DropRemovedKols(db: DB) {
+  /* existing open markets drop any candidate no longer in kols.json; open bets on them are refunded */
+  seedKols(db);
 }
 
 /* 4. wallet checks (who may bet), blocks, and payouts held for review */
@@ -362,6 +388,7 @@ export const MIGRATIONS: Migration[] = [
   { version: 3, name: "kols, coins, settlements, round history, on chain links", up: m3Directory },
   { version: 4, name: "wallet checks, blocks, payout holds", up: m4Gate },
   { version: 5, name: "real-coin quality fields", up: m5Quality },
+  { version: 6, name: "drop wallets removed from the watch list", up: m6DropRemovedKols },
 ];
 export const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

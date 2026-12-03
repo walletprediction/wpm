@@ -12,7 +12,7 @@ export function openDb(path: string): DB {
   const db = new DatabaseSync(path);
   db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000;");
   runMigrations(db, path);
-  seedKols(db); /* data/kols.json is only a seed: new wallets in the file appear, the active flag stays as set */
+  seedKols(db); /* data/kols.json is the seed: new wallets appear, wallets no longer in the file are taken off the watch list, and the active flag on everyone still listed stays as set */
   return db;
 }
 

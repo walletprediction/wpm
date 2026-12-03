@@ -14,6 +14,7 @@ import { ensureEligible } from "./gate/wallets.ts";
 import { setMeta } from "./db.ts";
 import { ingestOnce } from "./feed/ingest.ts";
 import { cachedWpmPrice, cachedWpmPriceAt, getWpmPriceUsd } from "./feed/price.ts";
+import { inactiveKolIds } from "./db/queries.ts";
 import { isSolanaAddress } from "./lib/base58.ts";
 import { safeImageUrl } from "./lib/text.ts";
 import { coinImage, cachedCoinImage } from "./lib/coinimg.ts";
@@ -124,7 +125,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const priceUsd = await getWpmPriceUsd();
     return send(res, 200, { mint: config.wpmMint || null, priceUsd, at: cachedWpmPriceAt() });
   }
-  if (M === "GET" && p === "/api/kols") { const seen = buyCounts(db); return send(res, 200, KOLS.map((k) => ({ ...k, lane: laneLabel(k.lane), buysSeen: seen.get(k.id) ?? 0 }))); }
+  if (M === "GET" && p === "/api/kols") { const seen = buyCounts(db); const off = inactiveKolIds(db); return send(res, 200, KOLS.filter((k) => !off.has(k.id)).map((k) => ({ ...k, lane: laneLabel(k.lane), buysSeen: seen.get(k.id) ?? 0 }))); }
   if (M === "GET" && p === "/api/status") return send(res, 200, { feed: getMeta(db, "feed_last"), watcher: getMeta(db, "watcher_last"), rpc: "configured", watchMode: config.watchMode, escrow: escrow.mode });
   if (M === "GET" && p === "/api/markets") {
     return send(res, 200, listMarkets(db, { sort: url.searchParams.get("sort") ?? "hot", status: url.searchParams.get("status") ?? "open", q: url.searchParams.get("q") ?? "" }));
