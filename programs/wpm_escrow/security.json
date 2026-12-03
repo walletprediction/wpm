@@ -1,0 +1,28 @@
+{
+  "name": "wpm_escrow",
+  "logo": "https://solana.com/src/img/branding/solanaLogoMark.png",
+  "description": "WPM escrow: pari-mutuel rounds on which listed KOL wallet buys a coin next. Localnet scaffold, not audited, not deployed.",
+  "notification": "TODO before any deploy: replace every placeholder below with WPM project contacts (keep it anonymous, no personal accounts).",
+  "sdk": "https://github.com/your-sdk",
+  "project_url": "https://github.com/your-project/",
+  "contacts": [
+    "email:security@example.com",
+    "discord:MyProgram#1234",
+    "twitter:@MyProgram"
+  ],
+  "policy": "https://example.com/security-policy",
+  "preferred_languages": [
+    "en",
+    "de"
+  ],
+  "encryption": "https://example.com/pgp-key",
+  "source_code": "https://github.com/your-source-code/",
+  "source_release": "v0.1.0",
+  "source_revision": "abc123def456",
+  "auditors": [
+    "Audit Firm A",
+    "Security Researcher B"
+  ],
+  "acknowledgements": "https://example.com/security-acknowledgements",
+  "version": "0.1.0"
+}
