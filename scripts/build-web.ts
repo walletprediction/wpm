@@ -39,4 +39,6 @@ const pub = {
 };
 writeFileSync(join(OUT, "config.js"), `window.WPM_CONFIG = ${JSON.stringify(pub)};\n`);
 writeFileSync(join(OUT, "offline.json"), "{\n  \"offline\": true\n}\n");
+writeFileSync(join(OUT, "_redirects"), "/api/*    /offline.json    200\n/*        /index.html      200\n");
+writeFileSync(join(OUT, "_headers"), "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: DENY\n");
 console.log(`dist/ ready: ${html} html, ${files} other files, config.js, offline.json`);
