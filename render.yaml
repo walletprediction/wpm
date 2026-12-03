@@ -1,0 +1,77 @@
+# Render Blueprint for the WPM API and watcher.
+# Secrets such as SOLANA_RPC_URL are set in the dashboard, not in this file.
+services:
+  - type: web
+    name: wpm
+    runtime: node
+    plan: starter
+    region: virginia
+    branch: main
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/status
+    disk:
+      name: wpm-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: SOLANA_RPC_URL
+        sync: false
+      - key: DB_PATH
+        value: /var/data/wpm.db
+      - key: DEMO_START_BALANCE
+        value: 1000
+      - key: ESCROW_MODE
+        value: demo
+      - key: FEED_INTERVAL_MS
+        value: 60000
+      - key: FEED_MAX_AGE_MIN
+        value: 180
+      - key: FEED_MAX_KEEP_AGE_MIN
+        value: 1440
+      - key: FEED_MAX_MCAP_TO_LIQ
+        value: 50
+      - key: FEED_MAX_OPEN
+        value: 12
+      - key: FEED_MIN_LIQ_USD
+        value: 10000
+      - key: FEED_MIN_MCAP_USD
+        value: 20000
+      - key: FEED_SKIP_SUS
+        value: 0
+      - key: FEE_BPS
+        value: 200
+      - key: FEE_SPLIT_BUYBACKS_BPS
+        value: 2000
+      - key: FEE_SPLIT_MARKETING_BPS
+        value: 1000
+      - key: FEE_SPLIT_TEAM_BPS
+        value: 6000
+      - key: FEE_SPLIT_WINNERS_POT_BPS
+        value: 1000
+      - key: MARKET_WINDOW_HOURS
+        value: 24
+      - key: MAX_BET
+        value: 2500
+      - key: MIN_BET
+        value: 10
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: RPC_RPS
+        value: 8
+      - key: RUN_FEED
+        value: 1
+      - key: RUN_WATCHER
+        value: 1
+      - key: SESSION_DAYS
+        value: 7
+      - key: TRUST_PROXY
+        value: 1
+      - key: WATCHER_INTERVAL_MS
+        value: 30000
+      - key: WATCH_MAX_TX_PER_WALLET
+        value: 40
+      - key: WATCH_MODE
+        value: hybrid
+      - key: WPM_DECIMALS
+        value: 6
