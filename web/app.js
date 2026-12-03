@@ -187,95 +187,185 @@
   }
 
   /* ---------- landing ---------- */
-  /* illustrative $WPM showcase only: not a market, not fetched, not bettable */
+  /* illustrative $WPM showcase only: not a market, not fetched, not bettable.
+     a live-looking odds chart: every second a new point is added and the window scrolls left. */
   var SAMPLE = [
     { id: "cupseyy", name: "Cupsey", pfp: "pfps/Cupseyy.jpg", base: [28, 26, 30, 33, 36, 34, 40, 43, 47, 50, 53, 55, 57, 58, 59, 60] },
     { id: "cented7", name: "Cented", pfp: "pfps/Cented7.jpg", base: [30, 31, 29, 28, 27, 29, 26, 25, 26, 24, 25, 24, 23, 24, 23, 23] },
     { id: "dior100x", name: "Dior", pfp: "pfps/Dior100x.jpg", base: [22, 21, 20, 21, 19, 20, 18, 19, 18, 17, 18, 17, 17, 16, 17, 17] }
   ];
-  var sampleKick = 0, sampleRo, sampleDrawn;
+  var SAMPLE_LEN = 32, SAMPLE_TICK = 1000;
+  var sampleHist = null, sampleIncoming = null, sampleTickAt = 0, sampleRo, sampleLoop, sampleReduce = false;
   function sampleKol(row) {
     var k = (land.kols || []).filter(function (x) { return x.id === row.id; })[0];
     return k ? { id: k.id, name: k.name, pfp: k.pfp } : { id: row.id, name: row.name, pfp: row.pfp };
   }
-  function samplePcts(t) {
-    var w = Math.sin((t || 0) / 4200) * 1.1;
-    var a = SAMPLE[0].base[SAMPLE[0].base.length - 1] + w;
-    var b = SAMPLE[1].base[SAMPLE[1].base.length - 1] - w * 0.6;
-    var c = SAMPLE[2].base[SAMPLE[2].base.length - 1] - w * 0.4;
+  function sampleReduceOn() {
+    try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
+  }
+  function sampleJitter(n) { return (Math.random() + Math.random() - 1) * n; }
+  function sampleWalk(prev) {
+    /* Cupsey stays the favorite in a 55-65 band; the other two split the rest. */
+    var a = Math.max(55, Math.min(65, prev[0] + sampleJitter(1.4)));
+    var rest = 100 - a;
+    var bMin = Math.max(10, rest - 28), bMax = Math.min(32, rest - 8);
+    var b = Math.max(bMin, Math.min(bMax, prev[1] + sampleJitter(1.8)));
+    var c = rest - b;
     return [a, b, c];
+  }
+  function sampleShare(vals) {
+    var p = vals.slice(), r = p.map(Math.floor), rem = 100 - r.reduce(function (s, n) { return s + n; }, 0);
+    var order = [0, 1, 2].sort(function (i, j) { return (p[j] - r[j]) - (p[i] - r[i]); });
+    for (var k = 0; k < rem; k++) r[order[k % 3]]++;
+    return r;
+  }
+  function sampleSeed() {
+    var hist = SAMPLE.map(function (row) { return row.base.slice(); });
+    var last = [hist[0][hist[0].length - 1], hist[1][hist[1].length - 1], hist[2][hist[2].length - 1]];
+    while (hist[0].length < SAMPLE_LEN) {
+      last = sampleWalk(last);
+      hist[0].push(last[0]); hist[1].push(last[1]); hist[2].push(last[2]);
+    }
+    return hist;
+  }
+  function sampleLatest() {
+    if (sampleIncoming) return sampleIncoming;
+    if (!sampleHist) return [60, 23, 17];
+    var n = sampleHist[0].length;
+    return [sampleHist[0][n - 1], sampleHist[1][n - 1], sampleHist[2][n - 1]];
+  }
+  function samplePaintPcts(vals) {
+    var share = sampleShare(vals), colors = COL();
+    var leg = $("sample-legend"), rows = $("sample-rows");
+    if (leg) {
+      var labels = leg.querySelectorAll("[data-sample-pct]");
+      if (labels.length === SAMPLE.length) {
+        labels.forEach(function (el, i) { el.textContent = share[i] + "%"; });
+      } else {
+        leg.innerHTML = SAMPLE.map(function (row, i) {
+          return '<span class="lg"><i style="background:' + colors[i] + '"></i><b>' + esc(sampleKol(row).name) + '</b> <span data-sample-pct>' + share[i] + '%</span></span>';
+        }).join("");
+      }
+    }
+    if (rows) {
+      var pcs = rows.querySelectorAll(".pc");
+      if (pcs.length === SAMPLE.length) {
+        pcs.forEach(function (el, i) { el.innerHTML = share[i] + "<span>%</span>"; });
+      }
+    }
   }
   function paintExample() {
     var rows = $("sample-rows"), leg = $("sample-legend");
     if (!rows || !leg) return;
-    var pcts = samplePcts(0);
+    sampleReduce = sampleReduceOn();
+    if (!sampleHist) sampleHist = sampleSeed();
     var colors = COL();
-    leg.innerHTML = SAMPLE.map(function (row, i) {
-      return '<span class="lg"><i style="background:' + colors[i] + '"></i><b>' + esc(sampleKol(row).name) + '</b> ' + Math.round(pcts[i]) + '%</span>';
-    }).join("");
-    rows.innerHTML = SAMPLE.map(function (row, i) {
-      var k = sampleKol(row);
-      return '<div class="orow">' + av(k) + '<div class="nm">' + esc(k.name) + '</div><div class="pc">' + Math.round(pcts[i]) + '<span>%</span></div><span class="exbtn" aria-disabled="true">Example</span></div>';
-    }).join("");
-    drawSampleChart(0);
+    var share = sampleShare(sampleLatest());
+    if (!rows.childElementCount) {
+      rows.innerHTML = SAMPLE.map(function (row, i) {
+        var k = sampleKol(row);
+        return '<div class="orow">' + av(k) + '<div class="nm">' + esc(k.name) + '</div><div class="pc">' + share[i] + '<span>%</span></div><span class="exbtn" aria-disabled="true">Example</span></div>';
+      }).join("");
+    } else {
+      /* pfps can arrive after the first paint, once the wallet list loads */
+      rows.querySelectorAll("img.av").forEach(function (img, i) {
+        var k = sampleKol(SAMPLE[i]);
+        if (img.getAttribute("src") !== "/" + k.pfp) { img.setAttribute("src", "/" + k.pfp); img.setAttribute("alt", k.name); }
+      });
+    }
+    samplePaintPcts(sampleLatest());
     if (!sampleRo && typeof ResizeObserver !== "undefined") {
-      sampleRo = new ResizeObserver(function () { drawSampleChart(sampleKick); });
+      sampleRo = new ResizeObserver(function () { drawSampleChart(); });
       if ($("sample-plot")) sampleRo.observe($("sample-plot"));
     }
-    if (!sampleDrawn) {
-      sampleDrawn = true;
-      var reduce = false;
-      try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
-      if (!reduce) {
-        var step = function (now) {
-          sampleKick = now;
-          var shown = document.body.getAttribute("data-view") === "home";
-          if (shown) {
-            var cur = samplePcts(now);
-            if (leg) leg.innerHTML = SAMPLE.map(function (row, i) {
-              return '<span class="lg"><i style="background:' + COL()[i] + '"></i><b>' + esc(sampleKol(row).name) + '</b> ' + Math.round(cur[i]) + '%</span>';
-            }).join("");
-            if (rows) rows.querySelectorAll(".pc").forEach(function (el, i) {
-              el.innerHTML = Math.round(cur[i]) + "<span>%</span>";
-            });
-            drawSampleChart(now);
-          }
-          requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      }
-    }
+    drawSampleChart();
+    if (!sampleLoop) startSampleLoop();
   }
-  function drawSampleChart(t) {
-    var host = $("sample-plot"); if (!host) return;
-    var W = Math.round(host.clientWidth || 340), H = Math.max(120, Math.round(W * 0.36));
-    var colors = COL();
+  function startSampleLoop() {
+    if (sampleLoop) return;
+    sampleLoop = true;
+    if (sampleReduce) return;
+    sampleIncoming = sampleWalk(sampleLatest());
+    sampleTickAt = performance.now();
+    var step = function (now) {
+      if (!sampleLoop || sampleReduceOn()) return;
+      if (now - sampleTickAt >= SAMPLE_TICK) {
+        if (sampleIncoming) {
+          sampleHist[0].push(sampleIncoming[0]);
+          sampleHist[1].push(sampleIncoming[1]);
+          sampleHist[2].push(sampleIncoming[2]);
+          if (sampleHist[0].length > SAMPLE_LEN) {
+            sampleHist[0].shift(); sampleHist[1].shift(); sampleHist[2].shift();
+          }
+          samplePaintPcts([sampleHist[0][sampleHist[0].length - 1], sampleHist[1][sampleHist[1].length - 1], sampleHist[2][sampleHist[2].length - 1]]);
+        }
+        sampleIncoming = sampleWalk(sampleLatest());
+        sampleTickAt = now;
+      }
+      if (document.body.getAttribute("data-view") === "home" && !document.hidden) drawSampleChart(now);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function sampleBuildChart(host, W, H, colors, reduce) {
     var padR = 32, padT = 16, padB = 6, w = W - padR, h = H - padT - padB, ymax = 80, out = "";
-    var drift = Math.sin((t || 0) / 4200) * 1.1;
     for (var g = 0; g <= 4; g++) {
       var y = Math.round(padT + h - (h * g / 4)) + 0.5;
       out += '<line x1="0" x2="' + w + '" y1="' + y + '" y2="' + y + '" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges"/>';
       out += '<text x="' + (W - 2) + '" y="' + (y + 3) + '" text-anchor="end">' + Math.round(ymax * g / 4) + '%</text>';
     }
     out += '<text class="plot-label" x="0" y="12">Example</text>';
-    SAMPLE.forEach(function (row, i) {
-      var pts = row.base.slice();
-      var last = pts.length - 1;
-      var shift = i === 0 ? drift : i === 1 ? -drift * 0.6 : -drift * 0.4;
-      pts[last] = pts[last] + shift;
-      if (last > 1) pts[last - 1] = pts[last - 1] + shift * 0.5;
-      var dd = "", py = null, px = null;
-      pts.forEach(function (v, k) {
-        var x = (w * k / (pts.length - 1)).toFixed(1);
-        var yy = (padT + h - h * Math.max(0, Math.min(ymax, v)) / ymax).toFixed(1);
-        if (k === 0) dd += "M" + x + " " + yy;
-        else dd += "L" + x + " " + yy;
-        py = yy; px = x;
-      });
-      out += '<path d="' + dd + '" fill="none" stroke="' + colors[i] + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
-      out += '<circle cx="' + px + '" cy="' + py + '" r="3.5" fill="' + colors[i] + '"/>';
+    out += '<defs><clipPath id="sample-clip"><rect x="0" y="' + (padT - 2) + '" width="' + w + '" height="' + (h + 8) + '"/></clipPath></defs>';
+    out += '<g clip-path="url(#sample-clip)">';
+    colors.forEach(function (c, i) {
+      out += '<path data-sample-line="' + i + '" d="" fill="none" stroke="' + c + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      out += '<circle data-sample-dot="' + i + '" cx="0" cy="0" r="3.5" fill="' + c + '"/>';
+      if (!reduce) out += '<circle class="sample-pulse" data-sample-pulse="' + i + '" cx="0" cy="0" r="3.5" fill="none" stroke="' + c + '" stroke-width="1.25"/>';
     });
+    out += "</g>";
     host.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Example odds for who buys $WPM next">' + out + '</svg>';
+    host.setAttribute("data-sw", W); host.setAttribute("data-sh", H); host.setAttribute("data-st", theme());
+  }
+  function drawSampleChart(now) {
+    var host = $("sample-plot"); if (!host) return;
+    var W = Math.round(host.clientWidth || 340), H = Math.max(120, Math.round(W * 0.36));
+    var colors = COL();
+    var padR = 32, padT = 16, padB = 6, w = W - padR, h = H - padT - padB, ymax = 80;
+    var reduce = sampleReduceOn();
+    if (host.getAttribute("data-sw") !== String(W) || host.getAttribute("data-sh") !== String(H) || host.getAttribute("data-st") !== theme() || !host.querySelector("svg")) {
+      sampleBuildChart(host, W, H, colors, reduce);
+    }
+    var frac = 0, pts = [];
+    if (!sampleHist) sampleHist = sampleSeed();
+    for (var s = 0; s < 3; s++) pts[s] = sampleHist[s].slice();
+    if (!reduce && sampleIncoming) {
+      frac = Math.max(0, Math.min(1, ((now != null ? now : performance.now()) - sampleTickAt) / SAMPLE_TICK));
+      pts[0].push(sampleIncoming[0]); pts[1].push(sampleIncoming[1]); pts[2].push(sampleIncoming[2]);
+    }
+    var span = SAMPLE_LEN - 1;
+    pts.forEach(function (series, i) {
+      var dd = "", py = null, px = null;
+      series.forEach(function (v, k) {
+        var x = w * (k - frac) / span;
+        var yy = padT + h - h * Math.max(0, Math.min(ymax, v)) / ymax;
+        if (k === 0) dd += "M" + x.toFixed(1) + " " + yy.toFixed(1);
+        else dd += "L" + x.toFixed(1) + " " + yy.toFixed(1);
+        if (x <= w) { px = x; py = yy; }
+      });
+      var line = host.querySelector('[data-sample-line="' + i + '"]');
+      var dot = host.querySelector('[data-sample-dot="' + i + '"]');
+      var pulse = host.querySelector('[data-sample-pulse="' + i + '"]');
+      if (line) line.setAttribute("d", dd);
+      var show = px != null && px >= 0;
+      if (dot) {
+        dot.setAttribute("cx", show ? px.toFixed(1) : "-20");
+        dot.setAttribute("cy", show ? py.toFixed(1) : "-20");
+      }
+      if (pulse) {
+        pulse.setAttribute("cx", show ? px.toFixed(1) : "-20");
+        pulse.setAttribute("cy", show ? py.toFixed(1) : "-20");
+      }
+    });
   }
 
   var land = { kols: null, pick: null };
@@ -722,7 +812,7 @@
       b.setAttribute("aria-label", t === "light" ? "Switch to night mode" : "Switch to light mode");
     });
     if (st.view === "market" || st.view === "won") drawChart();
-    drawSampleChart(sampleKick);
+    drawSampleChart();
   }
   all("[data-theme-toggle]").forEach(function (b) {
     b.addEventListener("click", function () { setTheme(theme() === "light" ? "night" : "light"); });

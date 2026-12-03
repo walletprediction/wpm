@@ -681,6 +681,8 @@ body[data-view="home"] .aside { display: none; }
 .sample-k { font-weight: 600; font-size: 14px; color: var(--mute); margin-bottom: 12px; }
 .sample-card { padding: 24px; pointer-events: auto; cursor: default; }
 .sample-card:hover { background: var(--s1); transform: none; }
+.sample-card::after, .sample-go::after { display: none !important; }
+.sample-card:hover .av { transform: none; }
 .sample-card .ck { width: 64px; height: 64px; background: #050B1F; }
 .sample-card .card-q { font-family: "Cabinet Grotesk", sans-serif; font-weight: 800; font-size: 26px; letter-spacing: -0.03em; line-height: 1.1; padding-top: 0; }
 .sample-card .card-round { font-size: 14px; margin-top: 6px; color: var(--mute); }
@@ -688,6 +690,15 @@ body[data-view="home"] .aside { display: none; }
 .sample-chart .legend { margin-bottom: 4px; }
 .sample-chart .plot { min-height: 120px; margin-top: 4px; }
 .sample-chart .plot-label { font-family: "General Sans", sans-serif; font-weight: 600; font-size: 11px; fill: var(--mute); }
+.sample-pulse { transform-box: fill-box; transform-origin: center; animation: sample-pulse 1.15s ease-out infinite; }
+@keyframes sample-pulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sample-pulse { animation: none; display: none; }
+}
+
 .sample-card .mrows { margin-top: 8px; }
 .sample-card .orow { display: flex; align-items: center; gap: 10px; height: 48px; }
 .sample-card .orow + .orow { border-top: 1px solid var(--edge); }
