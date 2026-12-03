@@ -1,8 +1,10 @@
 /* Builds the static frontend into dist/ for a static host such as Netlify.
    HTML gets the site.config.json slots filled. Until the API server is live, this write also
-   emits a static /config.js (defaults only, no env secrets, no price) and /offline.json so
-   /api/* does not fall through to the app shell. */
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+   emits a static /config.js (defaults only, no env secrets, no price), /kols.js (public KOL
+   list so the hero watching panel still paints), and /offline.json so /api/* does not fall
+   through to the app shell. Asset filenames are written lowercase so a case-sensitive CDN
+   serves the fonts and pictures the CSS asks for. */
+import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ROOT, renderTemplate, site } from "../src/config.ts";
 
@@ -27,6 +29,40 @@ function walk(dir: string) {
 }
 walk(WEB);
 
+/* lowercase font and pfp files, and rewrite references, so Netlify's case-sensitive CDN finds them */
+function lowerTree(dir: string) {
+  for (const name of readdirSync(dir)) {
+    const src = join(dir, name);
+    if (statSync(src).isDirectory()) { lowerTree(src); continue; }
+    const low = name.toLowerCase();
+    if (low !== name) renameSync(src, join(dir, low));
+  }
+}
+lowerTree(join(OUT, "fonts"));
+lowerTree(join(OUT, "pfps"));
+
+function rewriteAssets(s: string) {
+  return s
+    .replaceAll("fonts/GeneralSans-Regular.woff2", "fonts/generalsans-regular.woff2")
+    .replaceAll("fonts/GeneralSans-Medium.woff2", "fonts/generalsans-medium.woff2")
+    .replaceAll("fonts/GeneralSans-Semibold.woff2", "fonts/generalsans-semibold.woff2")
+    .replaceAll("fonts/CabinetGrotesk-Extrabold.woff2", "fonts/cabinetgrotesk-extrabold.woff2")
+    .replace(/pfps\/([A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp|svg))/g, (_m, f: string) => "pfps/" + f.toLowerCase());
+}
+writeFileSync(join(OUT, "styles.css"), rewriteAssets(readFileSync(join(OUT, "styles.css"), "utf8")));
+let index = rewriteAssets(readFileSync(join(OUT, "index.html"), "utf8"));
+if (!index.includes("/kols.js")) {
+  index = index.replace('<script src="/config.js"></script>', '<script src="/config.js"></script>\n<script src="/kols.js"></script>');
+}
+writeFileSync(join(OUT, "index.html"), index);
+
+const kolsFile = JSON.parse(readFileSync(resolve(ROOT, "data/kols.json"), "utf8")) as { kols: { id: string; name: string; handle: string; lane: string; pfp: string }[] };
+const publicKols = kolsFile.kols.map((k) => ({
+  id: k.id, name: k.name, handle: k.handle, lane: k.lane,
+  pfp: k.pfp.replace(/pfps\/[^"']+$/, (p) => p.split("/")[0] + "/" + p.split("/")[1].toLowerCase()),
+}));
+writeFileSync(join(OUT, "kols.js"), `window.WPM_KOLS = ${JSON.stringify(publicKols)};\n`);
+
 /* public defaults only: never read .env here, so a local build cannot leak RPC keys or a mint. */
 const pub = {
   ...site,
@@ -39,6 +75,16 @@ const pub = {
 };
 writeFileSync(join(OUT, "config.js"), `window.WPM_CONFIG = ${JSON.stringify(pub)};\n`);
 writeFileSync(join(OUT, "offline.json"), "{\n  \"offline\": true\n}\n");
-writeFileSync(join(OUT, "_redirects"), "/api/*    /offline.json    200\n/*        /index.html      200\n");
-writeFileSync(join(OUT, "_headers"), "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: DENY\n");
-console.log(`dist/ ready: ${html} html, ${files} other files, config.js, offline.json`);
+writeFileSync(join(OUT, "_redirects"), [
+  "/api/*    /offline.json    200",
+  "/*        /index.html      200",
+  "",
+].join("\n"));
+writeFileSync(join(OUT, "_headers"), [
+  "/*",
+  "  X-Content-Type-Options: nosniff",
+  "  Referrer-Policy: strict-origin-when-cross-origin",
+  "  X-Frame-Options: DENY",
+  "",
+].join("\n"));
+console.log(`dist/ ready: ${html} html, ${files} other files, config.js, kols.js, offline.json`);

@@ -153,6 +153,11 @@
     } catch (e) { st.markets = []; grid.innerHTML = '<div class="empty"><b>Markets open soon.</b>The board fills once the first fresh coin is live. This page updates on its own.</div>'; }
     loadHeroSide();
   }
+  function paintWatch(kols) {
+    var side = $("hero-side");
+    var kc = document.getElementById("kol-count"); if (kc) kc.textContent = kols.length;
+    side.innerHTML = '<div class="watch"><h3>Watching ' + kols.length + ' wallets</h3><p>Every round settles when one of these buys the coin.</p><div class="faces">' + kols.slice(0, 10).map(function (k) { return av(k); }).join("") + '</div></div>';
+  }
   async function loadHeroSide() {
     var side = $("hero-side");
     try {
@@ -163,10 +168,11 @@
         }).join("") + '</div>';
         return;
       }
-      var kols = await api("/api/kols");
-      var kc = document.getElementById("kol-count"); if (kc) kc.textContent = kols.length;
-      side.innerHTML = '<div class="watch"><h3>Watching ' + kols.length + ' wallets</h3><p>Every round settles when one of these buys the coin.</p><div class="faces">' + kols.slice(0, 10).map(function (k) { return av(k); }).join("") + '</div></div>';
-    } catch (e) { side.innerHTML = ""; }
+      paintWatch(await api("/api/kols"));
+    } catch (e) {
+      if (window.WPM_KOLS && window.WPM_KOLS.length) paintWatch(window.WPM_KOLS);
+      else side.innerHTML = "";
+    }
   }
   $("grid").addEventListener("click", function (e) {
     var c = e.target.closest(".card"); if (!c || c.classList.contains("sk")) return;
