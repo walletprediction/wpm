@@ -83,11 +83,24 @@ export class TokenEscrow implements Escrow {
   }
 }
 
+/* devnet mode: same flow as TokenEscrow but against the wpm_escrow program on devnet with a test mint standing in for $WPM.
+   Config only for now: the program id, test mint and public devnet RPC are wired, the bet/claim calls still go through the
+   TODO paths above. Never reads the mainnet RPC url. */
+export class DevnetEscrow extends TokenEscrow {
+  mode = "devnet" as unknown as "token";
+  constructor() {
+    if (!config.escrowProgramId) throw new Error("ESCROW_MODE=devnet needs ESCROW_PROGRAM_ID (the deployed wpm_escrow program id).");
+    super();
+    if (/mainnet|helius/i.test(config.devnetRpcUrl)) throw new Error("ESCROW_MODE=devnet must use a devnet RPC url (DEVNET_RPC_URL).");
+  }
+}
+
 export class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
 export function makeEscrow(db: DB): Escrow {
+  if (config.escrowMode === "devnet") return new DevnetEscrow();
   return config.escrowMode === "token" ? new TokenEscrow() : new DemoEscrow(db);
 }

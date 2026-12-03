@@ -78,7 +78,11 @@ export const config = {
     winnersPot: num("FEE_SPLIT_WINNERS_POT_BPS", 1000),
     marketing: num("FEE_SPLIT_MARKETING_BPS", 1000),
   } as FeeSplit,
-  escrowMode: env("ESCROW_MODE", "demo") as "demo" | "token",
+  /* demo = virtual balances (live default). devnet = Anchor escrow program on Solana devnet, test mint, test money only. token = real $WPM (mainnet, stubbed) */
+  escrowMode: (["token", "devnet"].includes(env("ESCROW_MODE", "demo")) ? env("ESCROW_MODE", "demo") : "demo") as "demo" | "token" | "devnet",
+  /* devnet mode only: deployed wpm_escrow program id and the public devnet RPC (never the mainnet/Helius URL) */
+  escrowProgramId: env("ESCROW_PROGRAM_ID", ""),
+  devnetRpcUrl: env("DEVNET_RPC_URL", "https://api.devnet.solana.com"),
   wpmMint: env("WPM_MINT", ""),
   wpmDecimals: num("WPM_DECIMALS", 6),
   escrowWallet: env("ESCROW_WALLET", ""),

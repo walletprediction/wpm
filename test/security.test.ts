@@ -176,5 +176,5 @@ test("no SQL is built from strings, and no AI or chat service is anywhere in the
   /* the only outside hosts the server calls */
   const hosts = new Set<string>();
   for (const f of walk(SRC)) for (const m of readFileSync(f, "utf8").matchAll(/https:\/\/([a-z0-9.-]+)/gi)) hosts.add(m[1].toLowerCase());
-  for (const h of hosts) assert.ok(/(^|\.)(jup\.ag|pump\.fun|dexscreener\.com|solscan\.io|walletpredictionmarket\.com|w3\.org|api\.mainnet-beta\.solana\.com)$/.test(h) || h === "example.com", `unexpected host ${h}`);
+  for (const h of hosts) assert.ok(/(^|\.)(jup\.ag|pump\.fun|dexscreener\.com|solscan\.io|walletpredictionmarket\.com|w3\.org|api\.mainnet-beta\.solana\.com|api\.devnet\.solana\.com)$/.test(h) || h === "example.com", `unexpected host ${h}`);
 });
