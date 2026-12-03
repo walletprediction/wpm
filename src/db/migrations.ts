@@ -393,6 +393,40 @@ function m7BuySnapshot(db: DB) {
   addCol(db, "seen_buys", "quality_ok", "integer");
 }
 
+/* real (custodial) betting: every verified deposit and every payout, each unique so nothing counts or pays twice */
+function m8Custody(db: DB) {
+  db.exec(`
+    create table if not exists deposits (
+      sig text primary key,                 -- the finalized $WPM transfer into the pot; one row per tx, ever
+      wallet text not null,
+      amount integer not null,
+      market_id text not null,
+      round_number integer not null,
+      kol text not null,
+      bet_id integer unique,                -- null until a bet row uses it
+      status text not null default 'bet',   -- bet | refund_queued
+      at integer not null
+    );
+    create table if not exists payouts (
+      id integer primary key autoincrement,
+      key text not null unique,             -- 'bet#12 payout' | 'bet#12 refund' | 'dep:<sig> refund'
+      bet_id integer unique,                -- at most one payout per bet
+      wallet text not null,
+      amount integer not null,
+      kind text not null,                   -- payout | refund
+      status text not null default 'pending', -- pending | sending | sent | blocked
+      attempts integer not null default 0,
+      raw_tx text,                          -- the signed tx we are sending, kept so a retry re-sends the SAME tx
+      tx_sig text,
+      last_valid_height integer,
+      note text,
+      created_at integer not null,
+      updated_at integer not null
+    );
+    create index if not exists payouts_status on payouts(status);
+  `);
+}
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: "baseline schema and rounds", up: m1Baseline },
   { version: 2, name: "settlement guards, ties, minimum buy size", up: m2Guards },
@@ -401,6 +435,7 @@ export const MIGRATIONS: Migration[] = [
   { version: 5, name: "real-coin quality fields", up: m5Quality },
   { version: 6, name: "drop wallets removed from the watch list", up: m6DropRemovedKols },
   { version: 7, name: "tracked buy quality snapshot for off-board coins", up: m7BuySnapshot },
+  { version: 8, name: "custodial deposits and payouts", up: m8Custody },
 ];
 export const LATEST = MIGRATIONS[MIGRATIONS.length - 1].version;
 

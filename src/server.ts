@@ -5,9 +5,12 @@ import { config, site, ROOT, renderTemplate } from "./config.ts";
 export { renderTemplate };
 import { openDb, getMeta } from "./db.ts";
 import { makeEscrow, HttpError } from "./escrow/index.ts";
+import { RealEscrow, RpcChain, realBet, buildBetTx, processPayouts, potStatus } from "./escrow/real.ts";
+import { associatedTokenAddress } from "./lib/pda.ts";
+import { timingSafeEqual } from "node:crypto";
 import { issueNonce, verifySignIn, sessionWallet, endSession } from "./auth.ts";
-import { KOLS, laneLabel } from "./kols.ts";
-import { getMarket, openMarkets, listMarkets, marketDetail, myBets, portfolio, placeBet, quoteBet, recentPaid, recentBuys, buyCounts, roundResult, fromUnits } from "./markets/service.ts";
+import { KOLS, KOL_BY_ID, laneLabel } from "./kols.ts";
+import { getMarket, openMarkets, listMarkets, marketDetail, myBets, portfolio, placeBet, currentRound, toUnits, quoteBet, recentPaid, recentBuys, buyCounts, roundResult, fromUnits } from "./markets/service.ts";
 import { Rpc } from "./watcher/rpc.ts";
 import { Watcher } from "./watcher/watcher.ts";
 import { ensureEligible } from "./gate/wallets.ts";
@@ -21,6 +24,9 @@ import { coinImage, cachedCoinImage } from "./lib/coinimg.ts";
 
 export const db = openDb(config.dbPath);
 export const escrow = makeEscrow(db);
+const real = escrow instanceof RealEscrow ? escrow : null;
+/* its own client: deposit checks and payouts must never starve (or be starved by) the watcher */
+const chain = real ? new RpcChain(new Rpc(config.rpcUrl, Math.max(1, Math.floor(config.rpcRps / 2)))) : null;
 const WEB = resolve(ROOT, "web");
 
 const TYPES: Record<string, string> = {
@@ -87,14 +93,21 @@ function gateRpc() {
 
 /* simple per-ip limiter for writes */
 const hits = new Map<string, number[]>();
-function limit(req: IncomingMessage, max = 30, windowMs = 60_000) {
+function limit(req: IncomingMessage, max = 30, windowMs = 60_000, key = "") {
   /* x-forwarded-for is only believed behind a proxy you control (TRUST_PROXY=1); otherwise anyone could spoof it */
   const fwd = process.env.TRUST_PROXY === "1" ? (req.headers["x-forwarded-for"] as string)?.split(",")[0].trim() : "";
-  const ip = fwd || req.socket.remoteAddress || "?";
+  const ip = key || fwd || req.socket.remoteAddress || "?";
   const now = Date.now();
   const list = (hits.get(ip) ?? []).filter((t) => now - t < windowMs);
   list.push(now); hits.set(ip, list);
   if (list.length > max) throw new HttpError(429, "Slow down a little.");
+}
+
+/* demo: the ledger balance. real: the wallet's own $WPM token balance on chain (null when it cannot be read) */
+async function balanceOf(wallet: string): Promise<number | null> {
+  if (!real || !chain) return fromUnits(escrow.balance(wallet));
+  try { const b = await chain.tokenBalance(associatedTokenAddress(wallet, real.mint, real.tokenProgram)); return b === null ? 0 : Number(b) / 10 ** real.decimals; }
+  catch { return null; }
 }
 
 /* coin art: see lib/coinimg.ts for how it is fetched and kept. It is served with a sandbox policy so it can never run as a page. */
@@ -151,12 +164,30 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const b = await readBody(req);
     /* on chain wallet check first (cached), then placeBet, which only trusts the stored verdict */
     await ensureEligible(db, gateRpc(), wallet);
+    if (real && chain) { limit(req, 40, 60_000, "w:" + wallet); return send(res, 200, await realBet(db, real, chain, wallet, m[1], b)); }
     return send(res, 200, placeBet(db, escrow, wallet, m[1], String(b.kol ?? ""), Number(b.amount)));
+  }
+  if (real && chain && M === "GET" && (m = p.match(/^\/api\/markets\/([1-9A-HJ-NP-Za-km-z]{32,44})\/bet-tx$/))) {
+    limit(req, 20);
+    if (!wallet) throw new HttpError(401, "Connect your wallet first.");
+    const kol = url.searchParams.get("kol") ?? "", amount = Number(url.searchParams.get("amount"));
+    const r = currentRound(db, m[1]);
+    if (!r || !KOL_BY_ID.has(kol) || !Number.isInteger(amount) || amount < config.minBet || amount > config.maxBet) throw new HttpError(400, "Bad bet.");
+    const t = await buildBetTx(real, chain, wallet, m[1], r.number, kol, toUnits(amount));
+    return send(res, 200, { tx: Buffer.from(t.tx).toString("base64"), memo: t.memo, round: r.number, lastValidBlockHeight: t.lastValidBlockHeight });
+  }
+  if (M === "GET" && p === "/api/ops/pot") {
+    limit(req, 20);
+    const want = process.env.OPS_TOKEN ?? "";
+    const got = String(req.headers.authorization ?? "").replace(/^Bearer /, "");
+    const ok = want.length >= 24 && got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
+    if (!ok || !real || !chain) throw new HttpError(404, "Not found.");
+    return send(res, 200, await potStatus(db, chain, real));
   }
   if (M === "GET" && p === "/api/me") {
     if (!wallet) return send(res, 200, { wallet: null, mode: escrow.mode });
     escrow.ensureAccount(wallet);
-    return send(res, 200, { wallet, balance: fromUnits(escrow.balance(wallet)), mode: escrow.mode });
+    return send(res, 200, { wallet, balance: await balanceOf(wallet), mode: escrow.mode });
   }
   if (M === "GET" && p === "/api/me/bets") {
     if (!wallet) throw new HttpError(401, "Connect your wallet first.");
@@ -165,7 +196,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (M === "GET" && p === "/api/me/portfolio") {
     if (!wallet) throw new HttpError(401, "Connect your wallet first.");
     escrow.ensureAccount(wallet);
-    return send(res, 200, { wallet, balance: fromUnits(escrow.balance(wallet)), mode: escrow.mode, ...portfolio(db, wallet) });
+    return send(res, 200, { wallet, balance: await balanceOf(wallet), mode: escrow.mode, ...portfolio(db, wallet) });
   }
   if (M === "POST" && p === "/api/auth/nonce") {
     limit(req);
@@ -272,6 +303,18 @@ export function startLoops() {
       catch (e) { console.error("[backfill]", (e as Error).message); }
       watch();
     }, 1000);
+  }
+  if (real && chain) {
+    /* refuse to run real money against a mint whose decimals or token program differ from what the config says */
+    chain.mintInfo(real.mint).then((mi) => {
+      if (!mi || mi.owner !== real.tokenProgram || mi.decimals !== real.decimals) { console.error("[pot] WPM_MINT does not match WPM_DECIMALS / WPM_TOKEN_PROGRAM. Real betting is disabled."); process.exit(1); }
+      console.log(`[pot] real betting on, pot ${real.pot.address}`);
+    }).catch((e) => console.error("[pot] mint check failed:", (e as Error).message));
+    const pay = async () => {
+      try { await processPayouts(db, chain, real); } catch (e) { console.error("[pot]", (e as Error).message); }
+      setTimeout(pay, 15_000);
+    };
+    setTimeout(pay, 5_000);
   }
   if (config.wpmMint) {
     getWpmPriceUsd();

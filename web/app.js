@@ -74,6 +74,7 @@
     } catch (e) { throw offlineErr(); }
     var j = await r.json().catch(function () { return null; });
     if (!j || j.offline) throw offlineErr();
+    if (r.status === 202) return { pending: true };
     if (!r.ok) { var err = new Error(j.error || "Something went wrong."); err.status = r.status; throw err; }
     return j;
   }
@@ -643,8 +644,23 @@
     if (st.amount < CFG.minBet) { toast("Minimum bet is " + money(CFG.minBet) + "."); return; }
     st.busy = true; renderBet();
     try {
-      var r = await api("/api/markets/" + d.id + "/bets", { method: "POST", body: { kol: st.pick, amount: st.amount } });
-      st.me.balance = r.balance; paintMe();
+      var r;
+      if (CFG.escrowMode === "real") {
+        /* real $WPM: the wallet signs one transfer into the pot, the server confirms it on chain, then the bet is recorded */
+        var t = await api("/api/markets/" + d.id + "/bet-tx?kol=" + encodeURIComponent(st.pick) + "&amount=" + st.amount);
+        toast("Approve the transfer in your wallet");
+        var tsig = await window.WPMWallet.sendTx(st.me.wallet, t.tx);
+        toast("Confirming on chain");
+        for (var tries = 0; tries < 40; tries++) {
+          r = await api("/api/markets/" + d.id + "/bets", { method: "POST", body: { kol: st.pick, amount: st.amount, sig: tsig } });
+          if (!r.pending) break;
+          await new Promise(function (res) { setTimeout(res, 2500); });
+        }
+        if (!r || r.pending) throw new Error("Your transfer is still confirming. Check My bets in a minute; it is safe.");
+      } else {
+        r = await api("/api/markets/" + d.id + "/bets", { method: "POST", body: { kol: st.pick, amount: st.amount } });
+      }
+      if (r.balance != null) st.me.balance = r.balance; paintMe();
       toast("Bet " + money(st.amount) + " on " + outcome(st.pick).kol.name);
       st.busy = false; await loadMarket(d.id, true);
     } catch (e) {

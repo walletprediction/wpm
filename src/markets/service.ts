@@ -271,6 +271,9 @@ export function placeBet(db: DB, escrow: Escrow, wallet: string, id: string, kol
     /* limits on insiders and whales: a cap per wallet per round, and a cap on one wallet's share of the pool */
     const row = db.prepare("select coalesce(sum(case when wallet = ? then amount else 0 end), 0) mine, coalesce(sum(amount), 0) total from bets where round_id = ?").get(wallet, round.id) as { mine: number; total: number };
     const mineAfter = row.mine + amount, totalAfter = row.total + amount;
+    if (config.maxRoundPool > 0 && totalAfter > toUnits(config.maxRoundPool)) {
+      throw new HttpError(409, `This round's pool is capped at ${config.maxRoundPool.toLocaleString("en-US")} $WPM while real betting is new. Try the next round.`);
+    }
     if (mineAfter > toUnits(config.maxWalletRound)) {
       throw new HttpError(400, `One wallet can stake at most ${config.maxWalletRound.toLocaleString("en-US")} $WPM in a round. You have ${Math.floor(fromUnits(row.mine)).toLocaleString("en-US")} $WPM in this one.`);
     }

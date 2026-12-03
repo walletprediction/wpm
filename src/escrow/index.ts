@@ -4,14 +4,17 @@
   demo   live now. Each wallet that signs in gets a virtual $WPM balance in the ledger.
          Bets debit it, payouts and refunds credit it. Nothing touches the chain.
 
+  real   BETTING_MODE=real, once WPM_MINT is set: custodial. See real.ts.
+
   token  pending the $WPM mint. Stakes are real SPL transfers into an escrow wallet and
          payouts are sent back from it. The shape is here so the API and UI do not change.
 */
 import type { DB } from "../db.ts";
 import { config } from "../config.ts";
+import { RealEscrow, loadPot } from "./real.ts";
 
 export interface Escrow {
-  mode: "demo" | "token";
+  mode: "demo" | "token" | "real";
   ensureAccount(wallet: string): void;
   balance(wallet: string): number;
   /* take the stake for a bet; throws if the wallet cannot cover it */
@@ -83,24 +86,16 @@ export class TokenEscrow implements Escrow {
   }
 }
 
-/* devnet mode: same flow as TokenEscrow but against the wpm_escrow program on devnet with a test mint standing in for $WPM.
-   Config only for now: the program id, test mint and public devnet RPC are wired, the bet/claim calls still go through the
-   TODO paths above. Never reads the mainnet RPC url. */
-export class DevnetEscrow extends TokenEscrow {
-  mode = "devnet" as unknown as "token";
-  constructor() {
-    if (!config.escrowProgramId) throw new Error("ESCROW_MODE=devnet needs ESCROW_PROGRAM_ID (the deployed wpm_escrow program id).");
-    super();
-    if (/mainnet|helius/i.test(config.devnetRpcUrl)) throw new Error("ESCROW_MODE=devnet must use a devnet RPC url (DEVNET_RPC_URL).");
-  }
-}
-
 export class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
 export function makeEscrow(db: DB): Escrow {
-  if (config.escrowMode === "devnet") return new DevnetEscrow();
+  if (config.bettingMode === "real") {
+    /* real money stays off until the mint is set: until then the site keeps running on demo balances */
+    if (!config.wpmMint) { console.warn("[escrow] BETTING_MODE=real but WPM_MINT is not set yet, staying in demo"); return new DemoEscrow(db); }
+    return new RealEscrow(db, loadPot(), config.wpmMint, config.wpmDecimals, config.wpmTokenProgram || undefined);
+  }
   return config.escrowMode === "token" ? new TokenEscrow() : new DemoEscrow(db);
 }

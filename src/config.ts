@@ -89,11 +89,17 @@ export const config = {
     winnersPot: num("FEE_SPLIT_WINNERS_POT_BPS", 1000),
     marketing: num("FEE_SPLIT_MARKETING_BPS", 1000),
   } as FeeSplit,
-  /* demo = virtual balances (live default). devnet = Anchor escrow program on Solana devnet, test mint, test money only. token = real $WPM (mainnet, stubbed) */
-  escrowMode: (["token", "devnet"].includes(env("ESCROW_MODE", "demo")) ? env("ESCROW_MODE", "demo") : "demo") as "demo" | "token" | "devnet",
-  /* devnet mode only: deployed wpm_escrow program id and the public devnet RPC (never the mainnet/Helius URL) */
-  escrowProgramId: env("ESCROW_PROGRAM_ID", ""),
-  devnetRpcUrl: env("DEVNET_RPC_URL", "https://api.devnet.solana.com"),
+  escrowMode: (env("ESCROW_MODE", "demo") === "token" ? "token" : "demo") as "demo" | "token",
+  /* demo = virtual balances (default). real = custodial: bets are verified $WPM transfers into the pot wallet, payouts are sent from it.
+     real only takes effect once WPM_MINT is set and the pot wallet key is present in the host environment (read in escrow/real.ts, never stored here) */
+  bettingMode: (env("BETTING_MODE", "demo") === "real" ? "real" : "demo") as "demo" | "real",
+  /* real mode safety rails, in whole $WPM: no single payout, no round pool and no 24h of payouts may exceed these */
+  maxPayoutWpm: num("MAX_PAYOUT_WPM", 100_000),
+  dailyPayoutCapWpm: num("DAILY_PAYOUT_CAP_WPM", 500_000),
+  maxRoundPool: num("MAX_ROUND_POOL", env("BETTING_MODE", "demo") === "real" ? 50_000 : 0),
+  potMinBufferWpm: num("POT_MIN_BUFFER_WPM", 0),
+  sweepAddress: env("POT_SWEEP_ADDRESS", ""),
+  wpmTokenProgram: env("WPM_TOKEN_PROGRAM", ""),
   wpmMint: env("WPM_MINT", ""),
   wpmDecimals: num("WPM_DECIMALS", 6),
   escrowWallet: env("ESCROW_WALLET", ""),

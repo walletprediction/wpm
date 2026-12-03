@@ -43,5 +43,26 @@
     return b58(sig);
   }
 
-  window.WPMWallet = { WALLETS: WALLETS, connect: connect, signText: signText, b58: b58 };
+  function fromB64(b64) { var bin = atob(b64), out = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+  /* the connected wallet whose address matches; the wallet signs and sends the transfer, the site never holds a key */
+  function providerFor(address) {
+    for (var i = 0; i < WALLETS.length; i++) {
+      var p = WALLETS[i].get();
+      if (p && p.publicKey && p.publicKey.toString() === address) return p;
+    }
+    return null;
+  }
+  async function sendTx(address, b64) {
+    var p = providerFor(address);
+    if (!p) throw new Error("Reconnect your wallet.");
+    var bytes = fromB64(b64);
+    var out = (p.isPhantom && p.request)
+      ? await p.request({ method: "signAndSendTransaction", params: { message: b58(bytes) } })
+      : await p.signAndSendTransaction(bytes);
+    var sig = out && (out.signature || out);
+    if (typeof sig !== "string") throw new Error("The wallet did not return a transaction.");
+    return sig;
+  }
+
+  window.WPMWallet = { sendTx: sendTx, WALLETS: WALLETS, connect: connect, signText: signText, b58: b58 };
 })();
