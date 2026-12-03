@@ -253,8 +253,8 @@ body[data-view="won"] .app { padding-bottom: 0; }
   .nav .bal, .nav .cn { height: 40px; }
 
   .hero { display: grid; grid-template-columns: 1fr 400px; gap: 48px; align-items: end; padding: 48px var(--pad) 0; }
-  .hero .nm { font-weight: 600; font-size: 16px; color: var(--accent-text); }
-  .hero h1 { font-size: 56px; line-height: 1.02; margin-top: 12px; max-width: 640px; text-wrap: balance; }
+  .hero h1 { font-size: 56px; line-height: 1.02; max-width: 640px; text-wrap: balance; }
+  .hero .nm { margin-top: 16px; font-weight: 500; font-size: 18px; color: var(--mute); }
   .paid { border-radius: var(--r-lg); background: var(--s1); padding: 16px 16px 8px; border: 1px solid var(--edge); border-top-color: var(--edge-top); }
   .paid h3 { font-weight: 600; font-size: 16px; }
   .paid .pr { display: flex; align-items: center; gap: 12px; padding: 12px 0; font-size: 14px; color: var(--mute); }
@@ -461,3 +461,53 @@ a.bl:hover { background: var(--s2); }
 .bet .fine#bet-note[hidden] { display: none; }
 @media (min-width: 900px) { .fresh { margin-left: 0; margin-right: 0; margin-top: 24px; } }
 .card-empty { padding: 20px 0; font-size: 14px; color: var(--mute); }
+
+/* polish: one shared easing, edge highlights and a light sheen on hover.
+   The sheen is a thin moving band (transform and opacity only). Surfaces stay flat. */
+:root { --ease: cubic-bezier(0.22, 0.61, 0.36, 1); }
+.card, .cta, .btn, .cn, .buy, .out, .paid, .watch, .about .col, .bet, .chart { position: relative; }
+.card, .cta, .btn, .cn, .buy, .out { overflow: hidden; isolation: isolate; }
+.card, .paid, .watch, .about .col, .chart, .bet { border: 1px solid var(--edge); border-top-color: var(--edge-top); }
+.card { transition: background .2s var(--ease), border-color .2s var(--ease), transform .25s var(--ease); }
+.card:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.2); border-top-color: rgba(255, 255, 255, 0.34); }
+.card:active { transform: translateY(0); }
+.cta, .btn, .cn, .buy { transition: background .2s var(--ease), color .2s var(--ease), transform .15s var(--ease); }
+.cta:active, .btn:active, .cn:active, .buy:active { transform: scale(0.985); }
+.cta:disabled::after, .cta[disabled]::after { display: none; }
+
+.card::after, .cta::after, .btn::after, .cn::after, .buy::after, .out::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; z-index: 1; pointer-events: none;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.16) 50%, transparent 100%);
+  transform: translateX(-130%) skewX(-18deg); opacity: 0;
+}
+.cta::after, .btn::after { background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.85) 50%, transparent 100%); }
+.card:hover::after, .cta:hover::after, .btn:hover::after, .cn:hover::after, .buy:hover::after, .out:hover::after {
+  opacity: 1; transform: translateX(380%) skewX(-18deg); transition: transform .8s var(--ease), opacity .8s var(--ease);
+}
+.card:not(:hover)::after, .cta:not(:hover)::after, .btn:not(:hover)::after, .cn:not(:hover)::after, .buy:not(:hover)::after, .out:not(:hover)::after { transition: none; }
+.out.in::after { display: none; }
+
+/* the main connect button gets one quiet pass every few seconds */
+@keyframes sheen-pass { 0%, 82% { transform: translateX(-130%) skewX(-18deg); opacity: 0; } 86% { opacity: 1; } 100% { transform: translateX(380%) skewX(-18deg); opacity: 0; } }
+.cn:not(.on)::after { animation: sheen-pass 7s var(--ease) 1.5s infinite; opacity: 0; }
+.cn:not(.on):hover::after { animation: none; }
+
+.about .col { align-self: start; }
+.tabs .tab { transition: color .2s var(--ease), transform .15s var(--ease); }
+.tabs .tab:active { transform: scale(0.95); }
+.sorts button { transition: color .2s var(--ease); }
+.sorts button:hover { color: var(--text); }
+.sorts button.on::after { animation: tab-in .25s var(--ease); transform-origin: left; }
+@keyframes tab-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.paid a.pr { transition: color .2s var(--ease); }
+.av { transition: transform .25s var(--ease); }
+.card:hover .av, .paid a.pr:hover .av { transform: scale(1.06); }
+
+@media (hover: none) {
+  .card:hover { transform: none; }
+  .card:hover::after, .out:hover::after, .buy:hover::after { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card::after, .cta::after, .btn::after, .cn::after, .buy::after, .out::after { display: none !important; }
+  .card:hover { transform: none; }
+}

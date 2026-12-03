@@ -18,6 +18,7 @@
     var h = Math.round(m / 60); if (h < 48) return h + (h === 1 ? " hour ago" : " hours ago");
     return Math.round(h / 24) + " days ago";
   }
+  function dur(s) { s = Math.max(0, Math.round(s)); if (s < 90) return s + (s === 1 ? " second" : " seconds"); var m = Math.round(s / 60); if (m < 90) return m + " minutes"; var h = Math.round(m / 60); if (h < 48) return h + " hours"; return Math.round(h / 24) + " days"; }
   function agoShort(t) { var s = Math.max(1, Math.round((Date.now() - t) / 1000)); if (s < 60) return s + "s ago"; var m = Math.round(s / 60); if (m < 60) return m + "m ago"; var h = Math.round(m / 60); return h < 48 ? h + "h ago" : Math.round(h / 24) + "d ago"; }
   function left(t) { var m = Math.max(0, Math.round((t - Date.now()) / 60000)); if (m < 60) return m + " min left"; var h = Math.floor(m / 60); return h + "h " + (m % 60) + "m left"; }
   function sym(s) { return "$" + esc(s); }
@@ -125,7 +126,7 @@
     try {
       var paid = await api("/api/paid");
       if (paid.length) {
-        side.innerHTML = '<div class="paid"><h3>Just paid</h3>' + paid.map(function (p) {
+        side.innerHTML = '<div class="paid"><h3>Just settled</h3>' + paid.map(function (p) {
           return '<a class="pr" href="#/market/' + esc(p.marketId) + '">' + av(p.kol) + '<div class="tx"><b>' + esc(p.kol.name) + '</b> bought ' + sym(p.symbol) + ', round ' + p.round + '</div><div class="got">' + (p.paid > 0 ? short(p.paid) + " paid" : "settled") + '</div></a>';
         }).join("") + '</div>';
         return;
@@ -236,7 +237,7 @@
       if (r.status === "settled" && ws.length) {
         var names = ws.map(function (w) { return esc(w.kol.name); }).join(" and ");
         var proofs = ws.map(function (w) { return '<a href="' + esc(w.solscan) + '" target="_blank" rel="noopener">' + (ws.length > 1 ? "Proof for " + esc(w.kol.name) : "Proof") + '</a>'; }).join("");
-        rows.push({ t: r.settledAt || 0, html: '<div class="act">' + av(ws[0].kol) + '<div class="tx"><b>' + names + '</b> bought' + (ws.length > 1 ? " in the same slot" : "") + ', round ' + r.number + '<br>' + (r.proof.secondsAfterOpen != null ? r.proof.secondsAfterOpen + 's after the round opened, ' : "") + (r.paid > 0 ? short(r.paid) + " $WPM paid" : r.pool > 0 ? "stakes returned" : "no bets") + '</div><div class="ago">' + proofs + '</div></div>' });
+        rows.push({ t: r.settledAt || 0, html: '<div class="act">' + av(ws[0].kol) + '<div class="tx"><b>' + names + '</b> bought' + (ws.length > 1 ? " in the same slot" : "") + ', round ' + r.number + '<br>' + (r.proof.secondsAfterOpen != null ? dur(r.proof.secondsAfterOpen) + ' after the round opened, ' : "") + (r.paid > 0 ? short(r.paid) + " $WPM paid" : r.pool > 0 ? "stakes returned" : "no bets") + '</div><div class="ago">' + proofs + '</div></div>' });
       } else rows.push({ t: r.settledAt || 0, html: '<div class="act"><div class="tx"><b>Round ' + r.number + '</b> was refunded<br>' + esc(r.voidReason || "") + '</div></div>' });
     });
     d.alsoIn.forEach(function (a) { rows.push({ t: a.at, html: '<div class="act">' + av(a.kol) + '<div class="tx"><b>' + esc(a.kol.name) + '</b> also bought<br>between rounds, no payout</div><div class="ago"><a href="' + esc(a.solscan) + '" target="_blank" rel="noopener">Proof</a></div></div>' }); });
@@ -339,7 +340,7 @@
       var tie = ws.length > 1, names = ws.map(function (w) { return esc(w.kol.name); }).join(" and ");
       html += '<div class="won-check' + (won ? "" : " lost") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + (won ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6 6l12 12M18 6L6 18"/>') + '</svg></div>';
       html += '<h1 class="display">' + names + ' bought' + (tie ? " in the same slot" : "") + '.' + (held ? " Your payout is under review." : won ? ' You won ' + fmt(Math.max(0, net)) + ' $WPM' : "") + '</h1>';
-      html += '<p class="sub">' + names + ' bought ' + sym(d.symbol) + ' ' + r.proof.secondsAfterOpen + ' seconds after round ' + r.round + ' opened.' + (tie ? " Both win, and their bettors split the pool." : "") + ' ' + (held ? "You called it. Your payout is being checked before it is released." : won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
+      html += '<p class="sub">' + names + ' bought ' + sym(d.symbol) + ' ' + dur(r.proof.secondsAfterOpen) + ' after round ' + r.round + ' opened.' + (tie ? " Both win, and their bettors split the pool." : "") + ' ' + (held ? "You called it. Your payout is being checked before it is released." : won ? "You called it, so you got paid." : mine.length ? "Your pick was not the buy that settled this round." : "You had no bet on this round.") + '</p>';
       html += '<div class="won-amt"><div class="k">' + (won ? "Paid to your wallet" : mine.length ? "Stake lost" : "Pool in round " + r.round) + '</div><div class="v' + (won ? "" : " lost") + '">' + fmt(won ? paid : mine.length ? staked : r.pool) + '<small>$WPM</small></div></div>';
       var pick = mine.length ? mine[mine.length - 1].kol : null;
       html += '<div class="won-list"><div><span class="k">Round</span><b>Round ' + r.round + '</b></div>' + (mine.length ? '<div><span class="k">Your bet</span><b>' + fmt(staked) + ' $WPM</b></div><div><span class="k">Your pick</span><span class="won-who">' + av(pick) + '<b>' + esc(pick.name) + '</b></span></div>' : "") +
